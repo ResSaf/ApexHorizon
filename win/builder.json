@@ -22,13 +22,18 @@
     "LICENSE",
     "CREDITS.md",
     "node_modules/three/build/*.js",
-    "node_modules/three/examples/jsm/**",
     "node_modules/three/LICENSE",
     "node_modules/three/package.json",
     "!node_modules/three/src/**",
-    "!node_modules/three/examples/fonts/**",
     "node_modules/@fontsource/*/files/*-latin-*.woff2",
-    "node_modules/@fontsource/*/LICENSE"
+    "node_modules/@fontsource/*/LICENSE",
+    {
+      "from": "node_modules/three/examples/jsm",
+      "to": "node_modules/three/examples/jsm",
+      "filter": [
+        "**/*"
+      ]
+    }
   ],
   "extraFiles": [
     {
