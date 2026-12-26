@@ -31,6 +31,8 @@ What is planned for Apex Horizon, in order. Each step is finished and tested bef
 - [x] Play in the browser on a computer, without a download of the whole game first
 - [x] A test address for the browser version: https://apex-horizon.proximiti.workers.dev
 - [x] Choosing a road takes no time: the menu shows a photograph, and the road is built when it is driven
+- [x] Phones and tablets always show the game lying down, also when the rotation is locked
+- [x] A nitro bottle under the revs and the speed that shows what comes in, what is burnt and when it is full
 - [x] A higher camera behind the car, and a sign over slower cars that a crest hides
 - [ ] Start page where you choose car, road, weather and time of day
 - [ ] Larger text and clearer contrast, with a text size setting

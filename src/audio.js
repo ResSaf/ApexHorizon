@@ -96,9 +96,13 @@ function bake() {
   buf.tunnel = ir(1.5, .34, 3600, 1); buf.hall = ir(1.1, .3, 5200, 0);
 }
 
+// After a call or an alarm an iPhone can say that the sound runs while it stands still. The only cure is to start it over, which takes a tap.
+let cut = false, beat = null; function dead() { const now = performance.now(), was = beat; beat = ac.state === 'running' ? { ac, now, t: ac.currentTime } : null; return /iP(hone|ad|od)/.test(navigator.userAgent) && (cut && ac.state !== 'suspended' || !!beat && was?.ac === ac && now - was.now > 1000 && ac.currentTime - was.t < .05); }
 export function initAudio(ctx) { // ctx: an OfflineAudioContext, for tests
-  if (ac) { if (!held && ac.state === 'suspended' && ac.close) ac.resume(); return; }
-  ac = ctx || new AudioContext(); sr = ac.sampleRate; bake();
+  if (ac?.close && !ctx && !held && dead()) { try { ac.close(); } catch { } ac = engine = null; decks = []; spool = lift = 0; }
+  if (ac) { if (!held && ac.state !== 'running' && ac.close) ac.resume().catch(() => { }); return; }
+  if (!ctx && navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch { } // or the ring switch on an iPhone silences the game
+  ac = ctx || new AudioContext(); if (ac.close && !ctx) { cut = false; const c = ac; c.addEventListener('statechange', () => { if (c === ac && c.state === 'interrupted') cut = true; }); } if (sr !== ac.sampleRate) { sr = ac.sampleRate; bake(); }
   const clip = ac.createWaveShaper(), cv = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, a = Math.abs(x); cv[i] = Math.sign(x) * (a < .7 ? a : .7 + .26 * Math.tanh((a - .7) / .26)); } clip.curve = cv; clip.connect(ac.destination);
   const lim = ac.createDynamicsCompressor(); for (const [k, v] of [['threshold', -9], ['knee', 6], ['ratio', 12], ['attack', .003], ['release', .16]]) lim[k].value = v; lim.connect(clip);
   out = G(0, lim); sfxB = G(0, out); musB = G(0, out);

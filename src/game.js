@@ -4,6 +4,7 @@ import { makePost } from './post.js';
 import { CARS, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, follow, buildPath, stand, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, sight, vs } from './sim.js';
 import { buildWorld, MOODS, STORM, stormy, MIRROR, needs } from './world.js';
 import { PHONE, WEB, missed, net, still as view1 } from './assets.js';
+import { moved, view as pane } from './view.js';
 import { PASS } from './grass.js';
 import * as K from './career.js';
 import { field, driveRival } from './rivals.js';
@@ -40,8 +41,8 @@ sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048); Object.assign(sunL.
 const head = new THREE.SpotLight(0xfff0d0, 0, 130, .5, .6, 1.2); scene.add(head, head.target);
 const post = makePost(R);
 let budget = 2.25e6, road = ''; // pixels drawn; an M1 Air holds 60 with this
-const fit = () => road + set.quality, cap = (k = store.fit?.[fit()] ?? .76) => Math.min(devicePixelRatio, set.quality > 1 ? 2 : 1.5, Math.sqrt(budget * k * [.7, 1, 1.45][set.quality] / (innerWidth * innerHeight))); let ratio = cap(); // fit: the share of the budget this Mac kept up with on that road last time; a road never driven starts a little soft, not stuttering
-function resize() { R.setPixelRatio(Math.min(devicePixelRatio, 1.78)); /* the last pass runs at screen resolution, the scene at 'ratio' */ R.setSize(innerWidth, innerHeight, false); post.setSize(innerWidth * ratio | 0, innerHeight * ratio | 0); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+const fit = () => road + set.quality, cap = (k = store.sharp?.[fit()] ?? .76) => Math.min(devicePixelRatio, set.quality > 1 || PHONE ? 2 : 1.5, Math.sqrt(budget * k * [.7, 1, 1.45][set.quality] / (pane.w * pane.h))); let ratio = cap(); // fit: the share of the budget this Mac kept up with on that road last time; a road never driven starts a little soft, not stuttering
+function resize() { R.setPixelRatio(Math.min(devicePixelRatio, 1.78)); /* the last pass runs at screen resolution, the scene at 'ratio' */ R.setSize(pane.w, pane.h, false); post.setSize(pane.w * ratio | 0, pane.h * ratio | 0); cam.aspect = pane.w / pane.h; cam.updateProjectionMatrix(); }
 addEventListener('resize', () => { ratio = cap(); resize(); }); resize();
 const mirrorRT = new THREE.WebGLRenderTarget(512, 144, { type: THREE.HalfFloatType }), mirrorCam = new THREE.PerspectiveCamera(17, 512 / 144, .5, 900);
 const cockpit = makeCockpit(mirrorRT, MIRROR); cockpit.g.visible = false;
@@ -80,7 +81,7 @@ function layRoad(i, mood) { loadStage(i, mood); const q = new Set(pictures(i, mo
 net.told.add((got, want) => { $('pct').textContent = want > got ? `${Math.floor(got / 1e6)} of ${Math.ceil(want / 1e6)} MB` : ''; });
 let loaded = '', envRT; function loadStage(i, mood = 0) {
   const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; road = `${i}.${mood}.`; const st = STAGES[i];
-  budget = (PHONE ? .45 : 1) * ({ pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6); ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
+  budget = (PHONE ? .8 : 1) * ({ pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6); ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
   path = buildPath(st); world = buildWorld(st, path, oneWay(), mood, parked); scene.add(world.root); post.tv = world.tv; const T = world.T; post.recall = T.wet > .3 && !T.snow || T.mirror > .5 || T.shaft > 0 || !!world.river; if (T.rain) { budget *= .86; ratio = cap(); resize(); } // drops, spray and mirrors cost more
   scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = PHONE ? 1024 : st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
   blank = !shown(); const now = world; skylight(st); world.far?.then(() => { if (world === now) skylight(st); }); // once more when the mountains are in
@@ -139,7 +140,7 @@ addEventListener('keydown', e => {
   act(c);
 });
 addEventListener('keyup', e => delete keys[e.code]); addEventListener('blur', () => { away = true; for (const k in keys) delete keys[k]; if (mode === 'race' || mode === 'count') pause(); }); addEventListener('focus', () => { away = false; });
-addEventListener('pointermove', e => { if (e.buttons & 1 && (mode === 'menu' || photo)) { orbitA += e.movementX * .006; if (photo) photo.p = clamp(photo.p + e.movementY * .004, -.05, 1.2); } }); addEventListener('wheel', e => { if (photo) photo.r = clamp(photo.r * (1 + e.deltaY * .001), 2.6, 22); });
+addEventListener('pointermove', e => { if (e.buttons & 1 && (mode === 'menu' || photo)) { const m = moved(e); orbitA += m.x * .006; if (photo) photo.p = clamp(photo.p + m.y * .004, -.05, 1.2); } }); addEventListener('wheel', e => { if (photo) photo.r = clamp(photo.r * (1 + e.deltaY * .001), 2.6, 22); });
 function rumble(a, ms) { if (set.rumble) pad()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(a, 0, 1), weakMagnitude: clamp(a * .7, 0, 1) }); }
 function act(c) {
   if (c === 'KeyC') { view = store.view = (view + 1) % 3; save(); } if (c === 'KeyH') { sfx.horn(); for (const t of traffic) if (t.dir > 0 && t.s > me.s && t.s < me.s + 60 && Math.abs(t.d - me.d) < 2 && !t.sig && clear(t, other(t))) { t.to = other(t); t.sig = .5; } }
@@ -160,7 +161,7 @@ function readInput(dt) {
 }
 
 // ---- race ----
-function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; loadStage(rule.st, rule.mood); (store.fit ||= {})[fit()] = Math.min(1, (store.fit[fit()] ?? .76) * 1.03); save(); /* each race tries a little more again */ mode = 'count'; frames = late = 0; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
+function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; loadStage(rule.st, rule.mood); (store.sharp ||= {})[fit()] = Math.min(1, (store.sharp[fit()] ?? .76) * 1.03); save(); /* each race tries a little more again */ mode = 'count'; frames = late = 0; full = null; stuck = false; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
 function drive1(ev) { rule = ev || quick(); if (ev?.type === 'cup') { if (career.cup?.id !== ev.id) career.cup = K.cupStart(ev); const [st, mood] = K.EVENTS.find(e => e.id === ev.id).rounds[career.cup.round]; rule = { ...ev, st, mood }; } $('load').innerHTML = UI.plate(rule); $('load').style.opacity = 1; fetchRoad(rule.st, rule.mood).then(() => rest(80)).then(async () => { layRoad(rule.st, rule.mood); start(); count = 4.1; await compile(); if (ev?.goal && !career.goals[ev.id]) { feed('Bonus: ' + K.goalText(ev).toLowerCase(), 4); } let n = 4; const lift = () => n-- ? requestAnimationFrame(lift) : $('load').style.opacity = 0; lift(); /* first frames compile and upload behind the curtain */ }); }
 function toMenu(scr) { mode = 'menu'; photo = null; show('hud', 0); rule = { ...quick(), type: 'race' }; setup(); UI.show(typeof scr === 'string' ? scr : 'home'); }
 let was; function pause() { if (mode === 'race' || mode === 'count') { was = mode; mode = 'pause'; UI.show('pause'); } else if (mode === 'pause') { if (photo) return snapEnd(); mode = was; UI.show(null); document.activeElement?.blur(); } }
@@ -309,7 +310,7 @@ function camera(dt) {
     const want = h + lerp(me.phi, me.psi, me.drift ? .1 : .35); camH += (want - camH) * Math.min(1, dt * 7); const a = look ? want + Math.PI : camH - intro * 2.5, r = 6.1 + camR.x + intro * 1.6;
     const sl = look ? -Q.slope : Q.slope, high = Math.max(0, me.y - Q.y), lag = ease(camA, high, 5, dt) - high; /* over a crest the car lifts away from the camera, which follows a beat later */ cam.position.set(g.position.x - Math.sin(a) * r, g.position.y + lag * .8 + 3 - intro * 2.1 - sl * r * .75 * (1 - intro), g.position.z + Math.cos(a) * r);
     const dd = me.d - Math.sin(a - h) * r; const rail = (path.wall || WALL) - .5; if (Math.abs(dd) > rail) { const ex = dd - Math.sign(dd) * rail; cam.position.x -= Math.cos(h) * ex; cam.position.z -= Math.sin(h) * ex; }
-    cam.lookAt(g.position.x + Math.sin(a) * 6, g.position.y + lag * .5 + 1.05 + sl * 6, g.position.z - Math.cos(a) * 6); cam.rotateZ(-me.yaw * .05); cam.rotateX(clamp(me.wt, -16, 0) * .0007); /* nods under braking, never with the throttle */ fov = 58;
+    cam.lookAt(g.position.x + Math.sin(a) * 6, g.position.y + lag * .5 + (pane.coarse ? .4 : 1.05) /* on a phone the instruments stand under the car, so it sits higher in the picture */ + sl * 6, g.position.z - Math.cos(a) * 6); cam.rotateZ(-me.yaw * .05); cam.rotateX(clamp(me.wt, -16, 0) * .0007); /* nods under braking, never with the throttle */ fov = 58;
   }
   shake = Math.max(0, shake - dt * 2.2); const q = set.shake / 10 * shake * .16 + (orbit ? 0 : set.shake / 10 * (v / 95) ** 3 * .012 + (me.off && !me.air ? v * .0009 : 0)); cam.position.y += (Math.random() - .5) * q; cam.rotateZ((Math.random() - .5) * q * .3);
   fov += orbit ? 0 : (v / 90) ** 1.6 * 17 + burn * 8; cam.fov = ease(camF, fov, 5, dt); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -350,7 +351,7 @@ function direct(dt, real) {
 // A slower car in your lane that a crest hides: a sign stands where it will come into view, in every view.
 const overE = $('over'), overT = overE.querySelector('span'), hid = {}; function ahead() {
   let o = null, gap = 0, top = 0; if (mode === 'race' && !me.crash && !play && me.v > 20) for (const e of all) { if (e === me || e.dead || e.out || e.ghost) continue; const g = e.s - me.s, close = me.v - vs(e); if (g < 25 || g > 320 || close < 6 || g / close > 4.5 || Math.abs(e.d - me.d) > 2.7 || o && g > gap) continue; const q = sight(path, me.s, g); if (q.need > cam.position.y - at(path.y, me.s)) { o = e; gap = g; top = q.top; } }
-  if (o) { sample(path, me.s + top, o.d, hid); tmp.set(hid.x, hid.y + 1.2, hid.z).project(cam); if (tmp.z > 1 || Math.abs(tmp.x) > .95) o = null; else { overE.style.transform = `translate(${((tmp.x * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - tmp.y * .5) * innerHeight).toFixed(1)}px)`; const t = `${Math.round(gap / 10) * 10} m`; if (overT.textContent !== t) overT.textContent = t; } }
+  if (o) { sample(path, me.s + top, o.d, hid); tmp.set(hid.x, hid.y + 1.2, hid.z).project(cam); if (tmp.z > 1 || Math.abs(tmp.x) > .95) o = null; else { overE.style.transform = `translate(${((tmp.x * .5 + .5) * pane.w).toFixed(1)}px,${((.5 - tmp.y * .5) * pane.h).toFixed(1)}px)`; const t = `${Math.round(gap / 10) * 10} m`; if (overT.textContent !== t) overT.textContent = t; } }
   overE.classList.toggle('on', !!o);
 }
 let boardAt = 0; function hud() {
@@ -379,7 +380,7 @@ function shadows() {
   shade(R, near.map(e => ({ vis: e.vis, sun: Math.max(0, world.sunAt(e.s, e.vis.g.position.x, e.vis.g.position.z)), burn: e === me ? burn : e.burn, brk: e.brk, head: e === who })), cam.position, lightE, path);
 }
 // ---- loop ----
-let last = performance.now(), late = 0, frames = 0;
+let last = performance.now(), late = 0, frames = 0, mean = 1 / 60, full = null, stuck = false; const meter = /[?&]fps\b/.test(location.search) && document.body.appendChild(Object.assign(document.createElement('b'), { style: 'position:fixed;left:50%;top:.4rem;z-index:9;transform:translateX(-50%);background:#000;padding:.2rem .6rem' })); // ?fps in the address: how fast, and how sharp
 function frame(now, forced, skip) {
   if (muted !== away) audio.suspend(muted = away);
   if (away && forced === undefined && mode !== 'race' && ++frames % 20) return; // in the background: idle, so the fanless Mac stays cool
@@ -404,7 +405,15 @@ function frame(now, forced, skip) {
   driveAudio(me, mode === 'race' || mode === 'count' || mode === 'end', { tunnel: tunnelMix, echo: STAGES[stI].id === 'city' ? 1 : 0, rain: world.T.snow ? 0 : world.T.rain ?? 0, wet: world.T.wet, cab: view === 1 && !play && mode !== 'menu' && mode !== 'end' ? 1 : 0, wipe: clock, burn, hear: play?.hear, pitch: play?.pitch, others: play ? all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - play.s) < 130).map(o => ({ gap: o.s - play.s, dv: (play.cv - vs(o)) * Math.sign(o.s - play.s), side: tmp.subVectors(o.vis.g.position, cam.position).normalize().dot(tmp2.setFromMatrixColumn(cam.matrixWorld, 0)) * Math.hypot(o.s - play.s, 3.2) * .12, rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) : mode === 'menu' ? [] : all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - me.s) < 70).map(o => ({ gap: o.s - me.s, dv: (me.v - vs(o)) * Math.sign(o.s - me.s), side: Math.sign(o.d - me.d), rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) });
   if (mode !== 'pause' && !skip) { const lens = Math.tan(cam.fov * Math.PI / 360) / .554; for (const e of all) e.vis.lod(e.vis.g.position.distanceTo(cam.position) * lens); shadows(); if (me.vis.body.visible) { const far = all.filter(e => e.vis.g.visible && e.vis.g.position.distanceToSquared(me.vis.g.position) > 2500).map(e => e.vis.g); smoke.visible = false; world.close(1); for (const g of far) g.visible = false; reflect(R, scene, me.vis); for (const g of far) g.visible = true; world.close(0); smoke.visible = true; } if (mode === 'count') warmUp(); post.render(scene, cam); }
   // Drop internal resolution a notch if this Mac can't hold 60.
-  frames++; if (!forced && (mode === 'race' || mode === 'count' && count < 2.3 || play) && gap < .1) { late = lerp(late, +(gap > .022), .008); if (late > .02 && ratio > .7 && frames > (mode === 'count' ? 40 : 150)) { ratio = Math.max(.7, ratio * (late > .3 ? .85 : .94)); frames = late = 0; if (!play) (store.fit ||= {})[fit()] = Math.min(1, (ratio / cap(1)) ** 2); resize(); } } // more than one frame in fifty is late: draw fewer pixels. Settled during the count-down, while nothing moves
+  frames++; if (!forced && (mode === 'race' || mode === 'count' && count < 2.3 || play) && gap < .1) {
+    late = lerp(late, +(gap > .022), .008); mean = lerp(mean, gap, .05); // more than one frame in fifty is late: draw fewer pixels. Settled during the count-down, while nothing moves
+    if (late > .02 && !stuck && frames > (mode === 'count' ? 40 : 150)) {
+      if (!full) full = { ratio, mean }; if (ratio > .7) ratio = Math.max(.7, ratio * (late > .3 ? .85 : .94));
+      else { stuck = true; if (mean > full.mean * .85) ratio = full.ratio; } // a fifth of the pixels and no faster: something else sets the pace, such as a phone saving its battery at 30 frames a second. Then it may as well be sharp
+      frames = late = 0; if (!play) (store.sharp ||= {})[fit()] = Math.min(1, (ratio / cap(1)) ** 2); resize();
+    }
+  }
+  if (meter && frames % 30 === 0) meter.textContent = `${Math.round(1 / Math.max(mean, .001))} fps, ${post.rt.width} x ${post.rt.height}`;
 }
 
 // ---- menu ----
@@ -415,7 +424,7 @@ function pickCar(i, p) { carI = i; paint = p ?? store['paint' + i] ?? CARS[i].co
 function pickStage(i, m = 0) { store.st = stI = i; store.mood = moodI = m; save(); rule = quick(); UI.draw(); }
 const UI = menus({ $, store, save, career, set, volumes, opt, OPTS, COLORS, STAGES, CARS, K, fmt, moods, sfx, setOpt, pickCar, pickStage, drive: drive1, resume: pause, restart: () => rule.id ? drive1(rule) : drive1(), toMenu, snap, snapEnd, savePhoto, watch, unwatch, seek, follow: d => { play.dir.follow(d); seek(0); }, hold: () => { play.hold = !play.hold; }, get canWatch() { return reel.n > 60; }, resize: () => { ratio = cap(); resize(); }, get car() { return carI; }, get paint() { return paint; }, get stage() { return stI; }, get mood() { return moodI; }, get mode() { return mode; }, get rule() { return rule; }, get miles() { return (path.finish / (set.kmh ? 1000 : 1609)).toFixed(1) + (set.kmh ? ' km' : ' mi'); }, best: () => { rule = quick(); return store[bestKey()]; } });
 
-addEventListener('pointerdown', initAudio); if (!moods(stI)[moodI]) moodI = 0; rule = quick(); layRoad(stI, moodI); setup(); UI.show('home'); initAudio(); $('load').style.opacity = 0;
+for (const k of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(k, () => initAudio(), true); /* an iPhone lets sound start when the finger is lifted, not before */ if (!moods(stI)[moodI]) moodI = 0; rule = quick(); layRoad(stI, moodI); setup(); UI.show('home'); initAudio(); $('load').style.opacity = 0;
 if (WEB) { const e = career.cup && K.EVENTS.find(q => q.id === career.cup.id) || K.nextEvent(career), [i, m] = e ? e.rounds?.[0] || [e.st, e.mood] : [stI, moodI]; fetchRoad(i, m); } // the next event's road comes while the menu is read
 R.setAnimationLoop(t => { if (window.__hold) return; if (busy) return musicTick({ track: 'menu', heat: 0 }); frame(t); });
 // Hook for automated play-tests.

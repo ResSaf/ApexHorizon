@@ -9,7 +9,7 @@ for (const dir of ['', 'phone/', 'views/']) for (const f of readdirSync(join(ROO
   if (/\.md$|^phone$|^views$|^private$/.test(f) || /slim/.test(f) && dir === 'phone/') continue; const zip = /\.(glb|bin|json)$/.test(f), d = zip ? gzipSync(read('models/' + dir + f), { level: 9 }) : read('models/' + dir + f), name = dir + f + (zip ? '.gz' : ''); if (d.length > 25 * 2 ** 20) throw Error(name + ' is over 25 MiB, more than Cloudflare takes'); put('models/' + name, d); SENT[name] = [d.length, sha(d).slice(0, 10)];
 }
 for (const f of readdirSync(join(ROOT, 'src'))) put('src/' + f, text('src/' + f));
-put('src/assets.js', swap(swap(text('src/assets.js'), 'export const WEB = false;', 'export const WEB = true;'), 'const SENT = {};', `const SENT = ${JSON.stringify(SENT)};`));
+put('src/assets.js', swap(swap(swap(text('src/assets.js'), "export const VERSION = '';", `export const VERSION = '${version}';`), 'export const WEB = false;', 'export const WEB = true;'), 'const SENT = {};', `const SENT = ${JSON.stringify(SENT)};`));
 put('src/start.js', swap(text('src/start.js'), '../node_modules/@fontsource/', '../lib/fonts/'));
 const T = 'node_modules/three/', seen = new Set(), jsm = f => { if (seen.has(f)) return; seen.add(f); const s = text(T + 'examples/jsm/' + f); put('lib/three/jsm/' + f, s); for (const [, q] of s.matchAll(/from\s+'(\.[^']+)'/g)) jsm(join(f, '..', q)); };
 for (const f of readdirSync(join(ROOT, 'src'))) for (const [, q] of text('src/' + f).matchAll(/'three\/addons\/([^']+)'/g)) jsm(q); for (const f of ['three.module.js', 'three.core.js']) put('lib/three/' + f, read(T + 'build/' + f)); put('lib/three/LICENSE', read(T + 'LICENSE'));
