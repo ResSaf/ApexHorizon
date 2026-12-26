@@ -1,3 +1,4 @@
+import './view.js'; // first: the loading page lies down as well
 // The game is set in Avenir Next and DIN Condensed, which only Macs have. Elsewhere two open fonts stand in under the same names.
 // They must be ready before the first sign, number plate or dial is painted, so the game is loaded after them.
 if (!/Mac/.test(navigator.platform)) {

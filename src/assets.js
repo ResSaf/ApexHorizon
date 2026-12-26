@@ -2,6 +2,7 @@
 // Computers read S3TC pictures. Phones do not: they get the same ones at half size in ASTC from models/phone (tools/phone.py).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+export const VERSION = ''; // the same: the desktop app asks its own window for it
 export const WEB = false; // tools/web.js turns this on, and fills in how big the files are, in bytes as sent
 const SENT = {};
 const gl = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('webgl2'), can = e => !!gl?.getExtension(e);

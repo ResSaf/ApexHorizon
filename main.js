@@ -7,6 +7,7 @@ import { HOME, updater } from './update.js';
 const mac = process.platform === 'darwin';
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!mac) app.commandLine.appendSwitch('force_high_performance_gpu'); // a laptop with two graphics chips must use the fast one
+const API = 'https://apex-horizon.proximiti.workers.dev/api/progress'; // progress on all devices
 const debug = process.argv.includes('--recorder');
 const logs = mac ? join(app.getPath('home'), 'Library/Logs/Apex Horizon') : join(app.getPath('userData'), 'recordings');
 app.whenReady().then(() => {
@@ -36,6 +37,7 @@ function updates(w) {
   ipcMain.handle('update:check', async () => { const q = app.isPackaged ? await news.check() : null; return q && { ...q, self }; });
   ipcMain.handle('update:download', async () => { if (!self) { await shell.openExternal(HOME + '/latest'); return false; } file = await news.download(p => { if (!w.isDestroyed()) w.webContents.send('update:part', p); }).catch(() => null); return !!file; });
   ipcMain.handle('update:install', () => { if (!file) return false; const run = spawn(file, [], { detached: true, stdio: 'ignore' }); return new Promise(ok => { run.on('error', () => ok(false)); run.on('spawn', () => { run.unref(); ok(true); app.quit(); }); }); });
+  ipcMain.handle('progress', async (e, m) => { try { const r = await net.fetch(API, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m) }); return { ...await r.json().catch(() => ({})), status: r.status }; } catch { return { status: 0 }; } }); // only this address, and only when the player has asked for a code
   setTimeout(() => { if (!news.busy && !file) news.clear(); }, 60e3); // the installer that brought this version
 }
 app.on('window-all-closed', () => app.quit());
