@@ -28,13 +28,13 @@ function loop(b, to, rate = 1) { const s = ac.createBufferSource(); s.buffer = b
 function hitB(b, g, { rate = 1, to = sfxB, t = ac.currentTime } = {}) { const s = ac.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; s.connect(G(g, to)); s.start(t); }
 
 // ---- engines ----
-// bank: which exhaust pipe each firing leaves by (a cross-plane V8 alternates unevenly: that is its burble). pipe: resonances in Hz.
+// bank: which exhaust pipe each firing leaves by (a cross-plane V8 alternates unevenly: that is its burble). pipe: resonances in Hz. lag: how much longer the second bank's pipes are, as a share of the time between two firings: the off-beat of a boxer. deep: how much of the slow shake under the note is left in, the part that tells a car from a motorcycle.
 const ENG = {
-  2: { bank: '0000', pipe: [98, 98], form: [230, 720, 1900], rough: .10, bite: .75, idle: 950, red: 7800 },
-  3: { bank: '010101', pipe: [122, 131], form: [340, 980, 2500], rough: .08, bite: .85, idle: 950, red: 8400 },
-  4: { bank: '01101001', pipe: [74, 88], form: [150, 480, 1500], rough: .14, bite: .65, idle: 800, red: 7000 },
-  5: { bank: '0101010101', pipe: [140, 149], form: [420, 1250, 3100], rough: .06, bite: 1, idle: 1050, red: 8900 },
-  6: { bank: '010101010101', pipe: [165, 172], form: [520, 1500, 3700], rough: .035, bite: 1, idle: 1100, red: 9300 },
+  2: { bank: '0110', pipe: [58, 71], form: [170, 330, 1100], rough: .17, bite: .28, lag: .13, deep: .8, warm: 2.6, idle: 820, red: 7100 },
+  3: { bank: '010101', pipe: [96, 109], form: [260, 800, 2300], rough: .1, bite: .8, deep: .5, idle: 950, red: 8400 },
+  4: { bank: '01101001', pipe: [52, 66], form: [150, 330, 1300], rough: .16, bite: .45, deep: 1, warm: 2, idle: 800, red: 7000 },
+  5: { bank: '0101010101', pipe: [140, 149], form: [360, 1100, 2900], rough: .07, bite: .9, deep: .4, idle: 1050, red: 8900 },
+  6: { bank: '010101010101', pipe: [165, 172], form: [450, 1300, 3400], rough: .05, bite: .9, deep: .35, idle: 1100, red: 9300 },
 };
 const BANDS = [1500, 3000, 5000, 7600], engines = {};
 export const engineRpm = (voice, r) => { const e = ENG[voice] || ENG[4]; return lerp(e.idle, e.red, clamp((r - .13) / .87, 0, 1.03)); };
@@ -43,16 +43,18 @@ function engineLoop(E, rpm, load) {
   for (const b of [0, 1]) {
     const x = new Float32Array(L), tau = (load ? .0011 : .0021) * sr, rise = (load ? .00022 : .0006) * sr, len = tau * 6 | 0; let any = false;
     for (let c = 0; c < N; c++) for (let i = 0; i < n; i++) if (+E.bank[i] === b) { any = true;
-      const at = (c + i / n + cyl[i][1]) * cyc + (r() - .5) * .0001 * sr, a = cyl[i][0] * (1 + (r() - .5) * (load ? .1 : .3)), i0 = Math.ceil(at);
+      const at = (c + (i + b * (E.lag || 0)) / n + cyl[i][1]) * cyc + (r() - .5) * .0001 * sr, a = cyl[i][0] * (1 + (r() - .5) * (load ? .1 : .3)), i0 = Math.ceil(at);
       for (let j = 0; j < len; j++) { const t = j + i0 - at, e = (1 - Math.exp(-t / rise)) * Math.exp(-t / tau); x[(i0 + j + L) % L] += a * e * (1 + (r() - .5) * (load ? .7 : .35)); }
     }
     if (!any) continue;
     const D = Math.round(sr / E.pipe[b] / 2), z = new Float32Array(L); let lp = 0; for (let q = -L; q < L; q++) { const i = q < 0 ? q + L : q, back = z[(i - D + L * 2) % L]; lp += (back - lp) * .45; z[i] = x[i] - lp * (load ? .5 : .62); }
     for (let i = 0; i < L; i++) y[i] += z[i] * (b ? .85 : 1);
   }
-  const f = E.form, body = mixA([bq(y, 'lp', f[0] * 1.6, .7), .8], [bq(y, 'bp', f[1], 1.1), load ? 1.1 : .7], [bq(y, 'bp', f[2], .9), (load ? 1 : .25) * E.bite], [bq(y, 'hp', 4200, .7), load ? .3 * E.bite : .05]);
+  const f = E.form, body = mixA([bq(y, 'lp', f[0] * 1.6, .7), .8 * (E.warm || 1)], [bq(y, 'bp', f[1], 1.1), load ? 1.1 : .7], [bq(y, 'bp', f[2], .9), (load ? 1 : .25) * E.bite], [bq(y, 'hp', 4200, .7), load ? .3 * E.bite : .05]);
   const fire = rpm / 60 * n / 2, low = bq(bq(body, 'hp', Math.max(38, fire * .5), .7), 'hp', Math.max(38, fire * .3), .7); // uneven cylinders leave a rumble under the note: keep some, or high rpm drones instead of howling
-  const o = level(mixA([low, 1], [bq(body, 'hp', 38, .7), n === 8 ? .35 : .14]), load ? .42 : .3); return { b: toBuf(o), rpm: N * 120 * sr / L };
+  // The air it breathes: noise that opens and shuts with every stroke, and all of it pushed a little too hard, as metal and rubber do. The overtones this makes let a small speaker hint at the bass it cannot play.
+  const puff = bq(y.map(Math.abs), 'lp', Math.min(400, fire), .7), top = Math.max(...puff.map(Math.abs)) + 1e-9, air = bq(bq(new Float32Array(L).map(() => r() * 2 - 1), 'bp', 260 + rpm * .03, .6), 'hp', 90, .7), roar = air.map((v, i) => v * Math.max(0, puff[i]) / top), shake = bq(bq(body, 'hp', 34, .7), 'lp', Math.max(110, fire * .8), .7);
+  const norm = x => level(Float32Array.from(x), .25), mix = mixA([norm(low), 1], [norm(shake), .75 * E.deep], [norm(roar), load ? .5 : .14]).map(v => Math.tanh(v * 1.25)), o = level(bq(mix, 'hp', 32, .7), load ? .42 : .3); return { b: toBuf(o), rpm: N * 120 * sr / L };
 }
 const engineOf = v => engines[v] ||= { E: ENG[v] || ENG[4], on: [], off: [] };
 const band = (v, i, load) => { const e = engineOf(v), l = load ? e.on : e.off; return l[i] ||= engineLoop(e.E, BANDS[i], load); };
@@ -67,8 +69,11 @@ function bake() {
   const N = noise(3), tick = (s, rate, dec, hz) => { const x = new Float32Array(s * sr | 0); for (let k = 0; k < rate * s; k++) { const at = R() * x.length | 0, a = R() ** 3, h = hz * (.5 + R()); for (let j = 0; j < dec * sr * 5; j++) x[(at + j) % x.length] += a * Math.exp(-j / dec / sr) * Math.sin(6.283 * h * j / sr); } return x; };
   buf.white = toBuf(level(N.slice(), .3));
   buf.wind = toBuf(level(mixA([bq(N, 'lp', 320, .7), 2.4], [bq(N, 'bp', 900, .5), .5]), .3), level(mixA([bq(noise(3), 'lp', 320, .7), 2.4], [bq(noise(3), 'bp', 1000, .5), .5]), .3));
-  // Rubber squeal: stick-slip tone that wanders a little, with its overtones and some scrub.
-  { const L = 2 * sr, x = new Float32Array(L), f = 780; let a = 0; const w = 2 * Math.PI / L, amp = bq(noise(2), 'lp', 22, .7), m = peak(amp, 1); for (let i = 0; i < L; i++) { a = 2 * Math.PI * f * i / sr + 9 * Math.sin(w * i * 3) + 4 * Math.sin(w * i * 11 + 1) + .5 * Math.sin(w * i * 61); x[i] = (Math.sin(a) + .55 * Math.sin(a * 2 + 1) + .3 * Math.sin(a * 3) + .5 * Math.sin(a * 1.5)) * (.6 + .6 * m[i]); } buf.squeal = toBuf(level(mixA([x, .7], [bq(noise(2), 'bp', 1400, .8), 1]), .25)); }
+  // Tyres letting go. No clean tone anywhere, that sounds like a toy: four tyres howl a little apart, each a narrow band of noise that flutters as the rubber grips and slips, over the dry scrub of tread on asphalt.
+  { const S = 3, L = S * sr, wob = (f, q) => peak(bq(noise(S), 'lp', f, q || .7), 1), out = [new Float32Array(L), new Float32Array(L)];
+    [[905, .3], [1010, -.5], [1165, .6], [1290, -.2]].forEach(([f, side], k) => { const slow = wob(3), flut = wob(34), n = noise(S); for (const [h, g] of [[1, 1], [2.02, .7], [3.05, .4]]) { let x = 0, y = 0; for (let i = -sr * .2 | 0; i < L; i++) { const m = (i + L) % L, w = 2 * Math.PI * f * h * (1 + slow[m] * .05 + flut[m] * .012) / sr, R1 = 1 - .0042 * h, v = n[m] * .05 + 2 * R1 * Math.cos(w) * x - R1 * R1 * y; y = x; x = v; if (i >= 0) { const a = v * g * Math.max(0, .55 + slow[m] * .35 + flut[m] * .8); out[0][i] += a * (1 - side * .6); out[1][i] += a * (1 + side * .6); } } } });
+    const grain = wob(60), scrub = [0, 1].map(() => mixA([bq(noise(S), 'bp', 420, .6), 1], [bq(noise(S), 'bp', 1900, .7), .4]).map((v, i) => v * (.65 + .6 * grain[i])));
+    buf.squeal = toBuf(...out.map((x, k) => level(mixA([level(x, .2), 1], [level(scrub[k], .2), .45]), .25))); }
   buf.hiss = toBuf(level(bq(N, 'bp', 3200, .4), .25)); buf.gravel = toBuf(level(mixA([tick(2, 420, .0016, 1500), 1.4], [bq(noise(2), 'lp', 260, .8), .9]), .28));
   { const n = noise(2), am = bq(noise(2), 'lp', 45, .7); peak(am, 1); const x = mixA(...[1130, 1870, 2740, 4210, 6100].map((f, i) => [bq(n, 'bp', f, 14), 1.6 / (1 + i * .3)]), [bq(n, 'hp', 2500, .7), .12]); for (let i = 0; i < x.length; i++) x[i] *= .7 + .6 * am[i]; buf.scrape = toBuf(level(x, .26)); }
   buf.rain = toBuf(...[0, 1].map(() => level(mixA([bq(noise(3), 'hp', 1800, .6), .32], [bq(noise(3), 'bp', 700, .5), .25], [tick(3, 260, .0022, 2600), .9]), .22)));
@@ -126,7 +131,7 @@ export function driveAudio(c, live, env = {}) {
     const rpm = engineRpm(voice, c.rpm), k = clamp(c.rpm, 0, 1), lim = c.rpm > .985 && thr > .5 && now * 24 % 1 < .5;
     let b = 0; while (b < BANDS.length - 2 && rpm > BANDS[b + 1]) b++; const x = clamp((rpm - BANDS[b]) / (BANDS[b + 1] - BANDS[b]), 0, 1), on = Math.sqrt(thr), off = Math.sqrt(1 - thr) * (.55 + .45 * (1 - k));
     for (const s of e.src) { set(s.g, (s.i === b ? Math.cos(x * 1.5708) : s.i === b + 1 ? Math.sin(x * 1.5708) : 0) * (s.load ? on : off), .025); s.s.playbackRate.setTargetAtTime(rpm / s.ref * pitch, now, .018); }
-    set(e.lp.frequency, 900 + k * 3800 + thr * (3500 + 7000 * k), .04); set(e.o.gain, L * (.2 + .2 * k + .1 * thr), .05); set(e.cut.gain, c.shift ? .25 : lim ? .3 : 1, .01);
+    set(e.lp.frequency, 900 + k * 3800 + thr * (3500 + 7000 * k), .04); set(e.o.gain, L * (.2 + .2 * k + .1 * thr) * (1 - .3 * clamp(Math.abs(c.slip || 0) * 2.5, 0, 1)), .05) /* the tyres take over in a slide */; set(e.cut.gain, c.shift ? .25 : lim ? .3 : 1, .01);
     if (live) {
       if (c.shift && !shiftWas) { hitB(buf.shift, .16); if (thr > .7 && k > .7) pop(.32); } shiftWas = c.shift;
       if (thr < .15 && thrWas > .5 && k > .5) { lift = k; if (voice === 2 && spool > .45) hitB(buf.flutter, .5 * spool, { rate: .95 + R() * .1 }); }
@@ -136,7 +141,7 @@ export function driveAudio(c, live, env = {}) {
     gate(amb.whistle.g, L * spool * .028); set(amb.whistle.r, .8 + spool * 1.5);
   }
   const sl = live && !c.air && v > 6 && !c.off ? clamp((c.skid || 0) * .5 + Math.max(0, Math.abs(c.slip || 0) - .1) * 1.8 + smooth(.8, 1.02, c.use || 0) * smooth(14, 26, v) * .2 /* the tyres sing before they let go */ + (c.abs || 0) * (.16 + .24 * (now * 11 % 1 < .5)) /* anti-lock chatter */, 0, 1) * hear : 0, q = clamp(damp, 0, 1);
-  gate(amb.squeal.g, sl * (1 - q * .85) * .3, .05); set(amb.squeal.r, .86 + sl * .22 + v * .0016, .08); gate(amb.hiss.g, (sl * .45 * q + L * q * clamp(v / 60, 0, 1) * .22), .06);
+  gate(amb.squeal.g, sl ** .7 * (1 - q * .85) * .85, .05); set(amb.squeal.r, .9 + sl * .08 + v * .0012, .25); set(amb.squeal.f, 2200 + sl * 6000, .1); /* a light slide only scrubs, a wide one howls */ gate(amb.hiss.g, (sl * .45 * q + L * q * clamp(v / 60, 0, 1) * .22), .06);
   { const flap = c.flat && !c.air ? clamp(v / 20, 0, 1) * (.2 + .5 * (now * v * .46 % 1 < .4)) : 0; gate(amb.gravel.g, L * Math.max(flap, c.off && !c.air ? clamp(v / 25, 0, 1) * .5 : 0), flap ? .012 : .04); } set(amb.gravel.r, c.flat ? .45 : .7 + v * .012);
   gate(amb.scrape.g, L * (c.scrape && v > 2 ? .2 + clamp(v / 60, 0, 1) * .25 : 0), .03); set(amb.scrape.r, .8 + v * .006); // loose verge or a flat tyre slapping round; metal along the rail
   gate(amb.wind.g, L * clamp(v / 85, 0, 1.15) ** 2 * .32 * (1 - tunnel * .4)); set(amb.wind.f, 350 + v * 26); gate(amb.road.g, L * (c.air ? 0 : clamp(v / 60, 0, 1) * .3)); set(amb.road.f, 140 + v * 3);

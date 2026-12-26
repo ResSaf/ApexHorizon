@@ -1,7 +1,7 @@
 {
   "name": "apex-horizon",
   "productName": "Apex Horizon",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "An open-road arcade racing game for Windows and Mac, based on LIBRACE by itsmesherry",
   "author": "Reza Saffari, based on work by itsmesherry",
   "license": "GPL-3.0-only AND CC-BY-NC-4.0",

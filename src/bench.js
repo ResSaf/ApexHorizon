@@ -1,0 +1,17 @@
+// ?test in the address: drives to the start of the next event and measures there, one thing left out at a time, what a frame costs on this very device. Then it shows a table to take a picture of.
+export async function bench(g, { audio, off, R }) {
+  const box = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;inset:0;z-index:20;background:rgba(8,9,11,.82);padding:1rem calc(1.6rem + var(--sr,0px)) 1rem calc(1.6rem + var(--sl,0px));font:600 1.35rem/1.32 var(--txt);columns:2;column-gap:2rem;pointer-events:none;white-space:pre-wrap' })), say = t => { box.textContent = t; }, rest = ms => new Promise(ok => setTimeout(ok, ms));
+  say('Test. Leave the phone alone for a minute.'); await rest(1500); g.drive(g.K.nextEvent(g.career) || g.K.EVENTS[0]); while (g.mode !== 'race') await rest(200); await rest(1500);
+  let cpu = 0, n = 0; const real = g.loop.frame; g.loop.frame = t => { const a = performance.now(); real(t); cpu += performance.now() - a; n++; };
+  const run = () => new Promise(ok => { const gaps = []; let last = 0; cpu = n = 0; const from = performance.now(), f = t => { if (last) gaps.push(t - last); last = t; performance.now() - from < 2600 ? requestAnimationFrame(f) : (gaps.sort((a, b) => a - b), ok(`${(1000 * gaps.length / gaps.reduce((a, b) => a + b, 0)).toFixed(0).padStart(3)} fps  ${n ? (cpu / n).toFixed(1) : '0'} ms`)); }; requestAnimationFrame(f); });
+  const base = g.ratio, draw = g.post.render, plants = []; g.scene.traverse(o => { if (o.isInstancedMesh && o.visible) plants.push(o); }); const lines = [], direct = (s, c) => { R.setRenderTarget(null); R.render(s, c); };
+  for (const [name, on, undo] of [
+    ['As it is', () => { }, () => { }], ['Nothing drawn at all', () => { g.loop.frame = () => { }; }, () => { g.loop.frame = t => { const a = performance.now(); real(t); cpu += performance.now() - a; n++; }; }],
+    ['Quarter of the pixels', () => g.res(base / 2), () => g.res(base)], ['Game without picture', () => { g.post.render = () => { }; off.reflect = 1; }, () => { g.post.render = draw; off.reflect = 0; }],
+    ['No reflections in the car', () => { off.reflect = 1; }, () => { off.reflect = 0; }], ['No shadows', () => { R.shadowMap.autoUpdate = false; }, () => { R.shadowMap.autoUpdate = true; }], ['No plants', () => plants.forEach(o => { o.visible = false; }), () => plants.forEach(o => { o.visible = true; })],
+    ['No effects after', () => { g.post.render = direct; }, () => { g.post.render = draw; }], ['Only the effects', () => { g.scene.visible = false; }, () => { g.scene.visible = true; }], ['No instruments', () => { off.hud = 1; document.getElementById('hud').style.display = 'none'; }, () => { off.hud = 0; document.getElementById('hud').style.display = ''; }],
+    ['No sound', () => { off.sound = 1; audio.suspend(true); }, () => { off.sound = 0; audio.suspend(false); }], ['As it is, again', () => { }, () => { }]]) {
+    on(); await rest(500); const r = await run(); undo(); lines.push(`${r}   ${name}`); say(lines.join('\n') + '\n…');
+  }
+  const c = document.createElement('canvas').getContext('webgl2'), i = c?.getExtension('WEBGL_debug_renderer_info'); say(lines.join('\n') + `\n\n${g.post.rt.width} x ${g.post.rt.height}, screen ${innerWidth} x ${innerHeight} x ${devicePixelRatio}\n${i ? c.getParameter(i.UNMASKED_RENDERER_WEBGL) : ''}\nDone. Take a picture of this.`); g.loop.frame = real;
+}
