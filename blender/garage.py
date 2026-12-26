@@ -140,7 +140,8 @@ for y in (-13.6, 20.6): ring('steel', (-7.5, y, 0), 0, [(.20, 0), (.21, .01), (.
 names += ['neon', 'dusk', 'lamp', 'exit', 'exitw', 'blank', 'street']
 STROKES = dict(C=[[(.62, .80), (.5, 1), (.12, 1), (0, .85), (0, .15), (.12, 0), (.5, 0), (.62, .20)]], O=[[(.31, 0), (.5, 0), (.62, .15), (.62, .85), (.5, 1), (.12, 1), (0, .85), (0, .15), (.12, 0), (.31, 0)]], A=[[(0, 0), (.27, 1), (.35, 1), (.62, 0)], [(.12, .33), (.5, .33)]],
     S=[[(.6, .82), (.48, 1), (.14, 1), (.02, .86), (.02, .66), (.14, .53), (.48, .47), (.6, .34), (.6, .14), (.48, 0), (.14, 0), (.02, .18)]], T=[[(0, 1), (.62, 1)], [(.31, .98), (.31, 0)]], B=[[(0, 0), (0, 1), (.46, 1), (.58, .88), (.58, .64), (.46, .53), (.02, .53)], [(.46, .53), (.62, .40), (.62, .13), (.5, 0), (0, 0)]],
-    R=[[(0, 0), (0, 1), (.48, 1), (.6, .88), (.6, .62), (.48, .5), (.02, .5)], [(.32, .5), (.62, 0)]], E=[[(.6, 1), (.1, 1), (0, .9), (0, .1), (.1, 0), (.6, 0)], [(.02, .52), (.5, .52)]], K=[[(0, 0), (0, 1)], [(.6, 1), (.03, .42)], [(.2, .6), (.62, 0)]], L=[[(0, 1), (0, .1), (.1, 0), (.6, 0)]], I=[[(0, 0), (0, 1)]])
+    R=[[(0, 0), (0, 1), (.48, 1), (.6, .88), (.6, .62), (.48, .5), (.02, .5)], [(.32, .5), (.62, 0)]], E=[[(.6, 1), (.1, 1), (0, .9), (0, .1), (.1, 0), (.6, 0)], [(.02, .52), (.5, .52)]], K=[[(0, 0), (0, 1)], [(.6, 1), (.03, .42)], [(.2, .6), (.62, 0)]], L=[[(0, 1), (0, .1), (.1, 0), (.6, 0)]], I=[[(0, 0), (0, 1)]],
+    P=[[(0, 0), (0, 1), (.48, 1), (.6, .88), (.6, .58), (.48, .46), (.02, .46)]], X=[[(0, 0), (.62, 1)], [(0, 1), (.62, 0)]], H=[[(0, 0), (0, 1)], [(.62, 0), (.62, 1)], [(.02, .52), (.60, .52)]], Z=[[(.02, 1), (.61, 1)], [(.61, .98), (.01, .02)], [(.01, 0), (.60, 0)]], N=[[(0, 0), (0, 1)], [(.01, .98), (.61, .02)], [(.62, 0), (.62, 1)]])
 def neon(word, h, y, z, s):  # bent glass tube, letter by letter, on stand-offs from the wall
     wide = [.21 if c == 'I' else .80 for c in word]; w = (sum(wide) - .18) * h; x = s * (W - .055)
     for i, ch in enumerate(word):
@@ -149,7 +150,7 @@ def neon(word, h, y, z, s):  # bent glass tube, letter by letter, on stand-offs 
             for _ in range(3): p = [p[0]] + [a + (b - a) * t for a, b in zip(p, p[1:]) for t in (.25, .75)] + [p[-1]] if len(p) > 2 else p
             pts = [(x, y + s * (w / 2 - sum(wide[:i]) * h - (q.x + .20 * q.y) * h), z + q.y * h) for q in p]; pipe('neon', pts, .0075, 8, glow, True)
             for q in (pts[0], pts[-1]): pipe('black', [q, (s * W, q[1], q[2])], .009, 6)
-neon('LIBRACE', .74, .15, 1.60, 1)
+neon('APEX', .44, .55, 1.96, 1); neon('HORIZON', .44, .15, 1.42, 1)  # two lines with one left edge, like the logo
 face([(-4.5, Y1 + 14.1, 1.6), (-4.5, Y1 + 14.1, 9), (4.5, Y1 + 14.1, 9), (4.5, Y1 + 14.1, 1.6)][::-1], 'dusk', glow); face([(-4.5, Y1 + 4.2, 6.4), (4.5, Y1 + 4.2, 6.4), (4.5, Y1 + 14.1, 9), (-4.5, Y1 + 14.1, 9)][::-1], 'dusk', glow)
 box('street', 1.1, 1.6, Y1 + 11.4, Y1 + 11.65, 5.35, 5.42, '', glow)  # a street lamp by the exit shines down the ramp
 box('lamp', 4.0, 6.2, Y0 - 1.5, Y0 - .7, 2.27, 2.295, 'Z', glow)
@@ -174,7 +175,8 @@ bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=0, correct_
 uv = hallO.data.uv_layers.active.data; used = sum(abs(sum(uv[a].uv.x * uv[b].uv.y - uv[b].uv.x * uv[a].uv.y for a, b in zip(p.loop_indices, list(p.loop_indices)[1:] + [p.loop_start])) / 2) for p in hallO.data.polygons); print('ATLAS used %.2f, %.1f px/m' % (used, math.sqrt(used * SIZE * SIZE / sum(p.area for p in hallO.data.polygons))))
 
 # ---- light ----
-scene.render.engine = 'CYCLES'; cy = scene.cycles; pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.get_devices(); [setattr(d, 'use', d.type == 'METAL') for d in pr.devices]; cy.device = 'GPU'
+scene.render.engine = 'CYCLES'; cy = scene.cycles; pr = bpy.context.preferences.addons['cycles'].preferences; mac = sys.platform == 'darwin'
+if mac: pr.compute_device_type = 'METAL'; pr.get_devices(); [setattr(d, 'use', d.type == 'METAL') for d in pr.devices]; cy.device = 'GPU'  # elsewhere the processor does it: slower, same light
 cy.max_bounces = 10; cy.diffuse_bounces = 10; cy.caustics_reflective = cy.caustics_refractive = False; cy.sample_clamp_indirect = 6; scene.render.bake.margin = 6; scene.render.bake.use_pass_color = False
 me = tubesO.data; span = lambda p: abs(round(p.center.y / SPAN)); [setattr(p, 'material_index', len(me.materials) + min(span(p), 2)) for p in me.polygons]
 for k in 'ABC': m = bpy.data.materials.new('lamp' + k); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0, 0, 0, 1); me.materials.append(m)

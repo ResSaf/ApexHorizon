@@ -4,7 +4,7 @@
 
 > **Based on [LIBRACE](https://github.com/itsmesherry/librace) by itsmesherry,** who made the original game with its cars, roads, scenery and music. This is a separate, modified version by Reza Saffari and is not affiliated with the original project. [See what has changed](#what-has-changed).
 
-[Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [What has changed](#what-has-changed) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md) · [Licence](#licence)
+[Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [What has changed](#what-has-changed) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md) · [Licence](#licence)
 
 <img src="docs/clip.webp" width="100%" alt="Racing on the salt flats, over the city bridge at night, round a bend in the snow and over a jump in the redwoods">
 
@@ -87,7 +87,7 @@ There is no bundler: the game is plain JavaScript modules that Electron loads as
 
 Changes made to LIBRACE by Reza Saffari, starting on 26 December 2026:
 
-- The name and the logo.
+- The name and the logo, on the screens, over the start line and in neon on the garage wall.
 - A Windows version in one installer file, with full screen keys and the faster graphics chip chosen on laptops.
 - Open fonts, Barlow Condensed and Nunito Sans, where the Mac fonts are missing.
 
