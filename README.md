@@ -105,4 +105,4 @@ Pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Proble
 - **Photo scans and skies: CC0,** from [Poly Haven](https://polyhaven.com), so do what you like with the originals. [CREDITS.md](CREDITS.md) lists them.
 - **Fonts: SIL Open Font License 1.1.** Barlow Condensed and Nunito Sans.
 
-The names and logos of LIBRACE and Apex Horizon are not part of these licences. If you publish your own version, please give it another name.
+The names and logos of Apex Horizon are not part of these licences. If you publish your own version, please give it another name.
