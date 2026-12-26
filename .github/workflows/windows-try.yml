@@ -1,0 +1,38 @@
+# TRIAL ONLY, publishes nothing. Was: publishes the version in package.json: Actions > release > Run workflow. Installed games find it within a quarter of an hour of showing their start menu.
+# 1. builds the Windows installer  2. installs, starts and updates it on a real Windows  3. only then publishes it
+name: windows-try
+on: { push: { branches: [windows-try] } }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - id: v
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v=$(node -p "require('./package.json').version"); echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" > /dev/null 2>&1; then echo "::error::Version $v is already out. Raise the version in package.json first."; exit 1; fi
+      - run: npm ci --ignore-scripts && npm test
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends nsis
+      - run: sed -i "s/SetCompressor lzma/SetCompressor zlib/" win/installer.nsi && npm run build-windows && node win/latest.js
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: 'dist/release/*', compression-level: 0, retention-days: 3 }
+  try:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: win, sparse-checkout-cone-mode: false }
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: got }
+      - shell: pwsh
+        run: ./win/try.ps1 got ${{ needs.build.outputs.version }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: windows-picture, path: '*.png', if-no-files-found: ignore, retention-days: 14 }
