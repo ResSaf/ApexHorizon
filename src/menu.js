@@ -32,10 +32,17 @@ export function menus(G) {
   const keys = () => `<section class="page keys"><h3>Controls</h3><table><tr><th></th><th>Keyboard</th><th>Gamepad</th></tr>${KEYS.map(([t, k, g]) => `<tr><td>${t}</td><td>${kb(k)}</td><td>${g && kb(g)}</td></tr>`).join('')}</table><p>To drift, tap the handbrake while steering into a bend, then hold the throttle and steer to keep it going.</p></section>`;
   const table = (rows, cls) => `<table class="res ${cls}">${rows.join('')}</table>`, tr = (o, i, cells) => `<tr class="${o.me || o.name === 'You' ? 'me' : ''}"><td>${i + 1}</td><td>${o.name}</td>${cells}</tr>`;
 
+  // ---- a newer version: asked for from the start menu, fetched on a yes, and never put in while a race is on ----
+  const up8 = window.updates; let news = null; // { version, self, state: 'offer' | 'part' | 'ready' | 'failed', part }
+  const newsRow = () => { if (!news) return ''; const { state: s, version: v, self, part } = news; return b('update', { offer: self ? `Update now<small>Version ${v} is out</small>` : `New version<small>Version ${v}, opens the download page</small>`, part: `Downloading<small>${part}% of version ${v}</small>`, ready: `Restart and update<small>Version ${v} is ready</small>`, failed: 'Try the update again<small>The download did not finish</small>' }[s], 'news'); };
+  const ask = async () => { if (!up8 || scr !== 'home' || news) return; const q = await up8.check().catch(() => null); if (q && !news) { news = { ...q, state: 'offer', part: 0 }; if (scr === 'home') draw(); } }; setInterval(ask, 60e3); up8?.onPart(p => { if (news?.state === 'part') { news.part = p; if (scr === 'home') draw(); } });
+  const install = async () => { if (!await up8.install().catch(() => false)) { news.state = 'failed'; draw(); } };
+  const update = async () => { if (news.state === 'part') return; if (news.state === 'ready') return install(); if (news.state === 'failed') { const q = await up8.check().catch(() => null); if (!q) return; Object.assign(news, q); } if (!news.self) return up8.download(); news.state = 'part'; news.part = 0; draw(); const ok = await up8.download().catch(() => false); news.state = ok ? 'ready' : 'failed'; if (ok && scr === 'home') return install(); if (scr === 'home') draw(); };
+
   const V = {
     home() {
       const e = cont(), s = K.stars(C), near = K.CHAPTERS.filter(q => q.stars > s).sort((x, y) => x.stars - y.stars)[0], cup = e && left(e);
-      return `<section class="slab home"><h1>APEX<br><b>HORIZON</b></h1><nav>${e ? b('next', `${s || cup ? 'Continue' : 'Start driving'}<small>${e.name}${cup ? `, round ${cup.round + 1} of ${e.rounds.length}` : ''}</small>`, 'first') : ''}${b('career', 'Career')}${b('quick', 'Quick race')}${b('garage', 'Garage')}${b('settings', 'Settings')}${b('quit', 'Quit')}</nav>${leg(['↑ ↓', 'Stick', 'Choose'], ['Enter', 'A', 'Open'])}</section>
+      return `<section class="slab home"><h1>APEX<br><b>HORIZON</b></h1><nav>${e ? b('next', `${s || cup ? 'Continue' : 'Start driving'}<small>${e.name}${cup ? `, round ${cup.round + 1} of ${e.rounds.length}` : ''}</small>`, 'first') : ''}${b('career', 'Career')}${b('quick', 'Quick race')}${b('garage', 'Garage')}${b('settings', 'Settings')}${newsRow()}${b('quit', 'Quit')}</nav>${leg(['↑ ↓', 'Stick', 'Choose'], ['Enter', 'A', 'Open'])}</section>
       ${e ? `<section class="page ticket"><h3>${e.name}</h3><p>${K.TYPES[e.type][0]}, ${where(at0(e))}</p>${course(at0(e)).map}${dl([['Gold pays', n(e.pay) + ' CR'], ['Career', `${s} of ${K.STARS} stars`], near && [nice(near.name), `opens in ${near.stars - s} star${near.stars - s > 1 ? 's' : ''}`]])}<div class="prog" style="--v:${s / K.STARS * 100}%"></div></section>` : `<section class="page ticket"><h3>All gold</h3><p>Every medal in the career is yours.</p></section>`}`;
     },
     career() {
@@ -62,7 +69,7 @@ export function menus(G) {
     },
     settings() {
       const v = k => `<em class="bar" style="--v:${set[k] * 10}%"></em><em>${set[k] * 10}%</em>`, row = (a, name, val) => b(a, `<span>${name}</span>${val}`), of = (k, a) => `<em>${a[set[k]]}</em>`;
-      return `<section class="slab set">${head('Settings')}<nav><h4>Sound</h4>${row('set:master', 'Master volume', v('master'))}${row('set:music', 'Music', v('music'))}${row('set:sfx', 'Engine and effects', v('sfx'))}<h4>Picture</h4>${row('set:quality', 'Detail', of('quality', ['Smoother', 'Balanced', 'Sharper']))}${row('set:shake', 'Camera shake', v('shake'))}${row('set:kmh', 'Speed in', of('kmh', ['mph', 'km/h']))}<h4>Driving</h4>${row('opt:assist', OPTS.assist[0], `<em>${OPTS.assist[1][opt.assist]}</em>`)}${row('opt:brake', OPTS.brake[0], `<em>${OPTS.brake[1][opt.brake]}</em>`)}${row('set:rumble', 'Gamepad rumble', of('rumble', ['Off', 'On']))}</nav></section>${keys()}` + foot(leg(['↑ ↓', 'Stick', 'Choose'], ['← →', 'Stick', 'Change']));
+      return `<section class="slab set">${head('Settings', up8 ? `<b class="cash">Version ${up8.version}</b>` : '')}<nav><h4>Sound</h4>${row('set:master', 'Master volume', v('master'))}${row('set:music', 'Music', v('music'))}${row('set:sfx', 'Engine and effects', v('sfx'))}<h4>Picture</h4>${row('set:quality', 'Detail', of('quality', ['Smoother', 'Balanced', 'Sharper']))}${row('set:shake', 'Camera shake', v('shake'))}${row('set:kmh', 'Speed in', of('kmh', ['mph', 'km/h']))}<h4>Driving</h4>${row('opt:assist', OPTS.assist[0], `<em>${OPTS.assist[1][opt.assist]}</em>`)}${row('opt:brake', OPTS.brake[0], `<em>${OPTS.brake[1][opt.brake]}</em>`)}${row('set:rumble', 'Gamepad rumble', of('rumble', ['Off', 'On']))}</nav></section>${keys()}` + foot(leg(['↑ ↓', 'Stick', 'Choose'], ['← →', 'Stick', 'Change']));
     },
     pause() { const e = G.rule; spot.pause = spot.pause === 'settings' || spot.pause === 'photo' ? spot.pause : null; return `<section class="slab pause">${head('Paused')}<div class="in1"><p>${e.id ? `${e.name}. ${K.TYPES[e.type][0]}, ` : ''}${where(e.st)}</p>${e.id ? goals(e) + `<p>Bonus: ${bonus(e)}</p>` : ''}</div><nav>${b('resume', 'Resume', 'first')}${b('restart', e.rounds ? 'Restart this round' : 'Restart')}${b('photo', 'Photo mode')}${b('settings', 'Settings')}${b('leave', e.id ? 'Back to career' : 'Main menu')}${b('quit', 'Quit game')}</nav></section>${keys()}`; },
     end() {
@@ -86,7 +93,7 @@ export function menus(G) {
   const focus = a => ui.querySelector(a)?.focus({ focusVisible: true });
   function show(s, d) {
     if (scr === 'quick' && s !== 'quick') settle(); scr = s; data = d ?? (s === 'settings' ? data : undefined); if (!s) { ui.innerHTML = ''; return; }
-    if (s === 'career') { const e = cont(); if (e && !d?.stay) [chap, sel] = e.id.split('.').map(Number); carNow(); } if (s === 'home') carNow();
+    if (s === 'career') { const e = cont(); if (e && !d?.stay) [chap, sel] = e.id.split('.').map(Number); carNow(); } if (s === 'home') { carNow(); ask(); }
     if (ui.contains(document.activeElement)) document.activeElement.blur(); draw(1);
   }
   let from = 'home'; // where Settings and Garage return to
@@ -96,7 +103,7 @@ export function menus(G) {
   const settle = () => { clearTimeout(wait); if (want === null) return; const i = want; want = null; if (i !== G.stage) G.pickStage(i); }, choose = i => { want = i; draw(); clearTimeout(wait); wait = setTimeout(() => { if (scr === 'quick' && want !== null && want !== G.stage) G.pickStage(want); }, 260); };
   const nextCar = d => { let i = G.car; do i = (i + d + CARS.length) % CARS.length; while (!free(i)); G.pickCar(i); };
   const A = {
-    career: () => show('career'), quick: () => show('quick'), garage: () => { from = scr; show('garage'); }, settings: () => { from = scr; show('settings'); }, quit: () => window.close(), back,
+    career: () => show('career'), quick: () => show('quick'), garage: () => { from = scr; show('garage'); }, settings: () => { from = scr; show('settings'); }, quit: () => window.close(), update, back,
     chap: i => { if (+i === chap) focus('.evs .on'); else { chap = +i; sel = Math.max(0, K.CHAPTERS[chap].events.findIndex(e => !C.medals[e.id])); draw(); } }, ev: i => { if (+i === sel) A.go(); else { sel = +i; draw(); } }, car: () => { if (scr === 'quick') return nextCar(1); const i = C.own.indexOf(car || best()); car = C.own[(i + 1) % C.own.length]; carNow(); draw(); },
     go: () => { if (scr === 'career') { if (K.open(C, chap)) { carNow(); G.drive(K.CHAPTERS[chap].events[sel]); } } else if (free(G.car)) { if (want !== null) { clearTimeout(wait); const i = want; want = null; if (i !== G.stage) { G.pickStage(i); setTimeout(() => { leave(); G.drive(); }, 90); return; } } leave(); G.drive(); } },
     pick: i => { if (+i !== G.car) G.pickCar(+i); }, paint: q => G.pickCar(G.car, +q), finish: () => { const f = ['gloss', 'metallic', 'pearl', 'matte']; G.store.finish = f[(f.indexOf(G.store.finish || 'gloss') + 1) % 4]; G.pickCar(G.car, G.paint); },
