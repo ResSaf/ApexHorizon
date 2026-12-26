@@ -1,12 +1,12 @@
 // Turns a road path into scenery: sky, terrain, road, rails, props. All textures are painted at runtime.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STEP, ROAD, WALL, rng, noise, fbm, smooth, clamp, lerp, sample } from './sim.js';
 import { buildRing } from './circuit.js';
 import { BEAMS, BEAM, CARLIGHTS } from './shade.js';
 import { sward } from './grass.js';
 import { crowd, bystanders } from './people.js';
+import { bc3, glb, json, levels, pic, tile, unzip } from './assets.js';
 
 const AZ = [.83, -.56]; // sun azimuth (x, z), shared by every stage so the fog glow can be a constant
 // Photographed skies (Poly Haven, CC0; see blender/scans.py). el = the real sun's height in degrees; the colours are measured from the photo, so fog, sea and far hills match it.
@@ -160,8 +160,7 @@ const FAR = {
   city: (x, z, r) => { const c = Math.floor(Math.atan2(z, x) * 42), k = noise(c * 7.31 + 500, 3.7), b = fbm(x / 1500 + 40, z / 1500 + 40, 2); return r > 2100 ? 60 + 620 * k * k * smooth(.35, .62, b) * (r < 2700 ? .7 : 1) : 0; },
 };
 // The mountains: rivers carved them (blender/ranges.c), and these pictures hold the view of them all round from the road: what every spot is made of, which way it faces, how far off it is. Light, shade and haze come from here, so any hour and weather will do.
-const unzip = f => fetch(new URL(`../models/${f}.gz`, import.meta.url)).then(q => new Response(q.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-let farOf = {}; const farLand = look => farOf.look === look ? farOf.p : (farOf = { look, p: Promise.all([bc3(`far_${look}_a`, 8192, 768), bc3(`far_${look}_b`, 8192, 768), unzip('far_' + look)]) }).p;
+let farOf = {}; const farLand = look => farOf.look === look ? farOf.p : (farOf = { look, p: Promise.all([bc3(`far_${look}_a`, 8192, 768).fetch(), bc3(`far_${look}_b`, 8192, 768).fetch(), unzip('far_' + look)]) }).p;
 const WIDE = { pass: 20000, coast: 18000, corniche: 18000, timber: 16000, salt: 20000, via: 18000, ring: 16000, mesa: 20000 }, EYE = { pass: 95, coast: 95, corniche: 95, timber: 90, salt: 60, via: 90, ring: 70, mesa: 44 }; // as in ranges.c
 function peaks(look, st, T, sun, own) {
   const g = new THREE.Group(), LO = -.05, HI = look === 'pass' || look === 'corniche' ? .51 : .37, N = 256, turn = (st.rev ? .5 : 0) + (look === 'pass' ? (st.seed || 0) * .137 : st.view || 0) /* view: which part of the far land the road heads for */, light = (c, k) => new THREE.Color(c).multiplyScalar(k / Math.PI);
@@ -238,14 +237,9 @@ function ocean(T, sun, river) { // river: { south, north, x }, two banks with a 
 }
 
 // ---- art baked in Blender ----
-const tl = new THREE.TextureLoader(), pic = f => tl.loadAsync(new URL(`../models/${f}`, import.meta.url).href), tile = async f => { const q = await pic(f); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 8; return q; };
-export const bc3 = async (f, w, H = w / 2) => { // GPU block compression with every mip level (blender/plants.py)
-  const d = new Uint8Array(await unzip(f + '.bc3')), mips = []; let h = H, o = 0;
-  for (let W = w; ; W /= 2, h /= 2) { const l = W * h; mips.push({ data: d.subarray(o, o += l), width: W, height: h }); if (h <= 4 || h / 2 % 4) break; }
-  const q = new THREE.CompressedTexture(mips, w, H, THREE.RGBA_S3TC_DXT5_Format); q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.anisotropy = 4; q.needsUpdate = true; return q; };
-const frontT = await Promise.all([...['front0_a', 'front0_b', 'front1_a', 'front1_b'].map(f => bc3(f, 4096, 2048)), bc3('firs', 1024, 1024), bc3('oaks', 1024, 1024)]); for (const q of frontT) q.wrapS = q.wrapT = THREE.RepeatWrapping;
-const [placeT, PLACE] = await Promise.all([bc3('b_place', 4096, 4096), new GLTFLoader().loadAsync(new URL('../models/places.glb', import.meta.url).href).then(({ scene }) => Object.fromEntries(scene.children.map(o => { const g = o.geometry, h = { pier: -36, pylon: -30 }[o.name]; if (h) g.translate(0, h, 0); return [o.name, g]; })))]); placeT.colorSpace = THREE.SRGBColorSpace; // blender/places.py
-export const FOLK = await Promise.all([bc3('people_c', 2048, 1024), bc3('people_n', 2048, 1024)]); FOLK[0].colorSpace = THREE.SRGBColorSpace; // blender/people.py
+const frontT = [...['front0_a', 'front0_b', 'front1_a', 'front1_b'].map(f => bc3(f, 4096, 2048)), bc3('firs', 1024, 1024), bc3('oaks', 1024, 1024)]; for (const q of frontT) q.wrapS = q.wrapT = THREE.RepeatWrapping;
+const placeT = bc3('b_place', 4096, 4096), PLACE = await glb('places.glb').then(({ scene }) => Object.fromEntries(scene.children.map(o => { const g = o.geometry, h = { pier: -36, pylon: -30 }[o.name]; if (h) g.translate(0, h, 0); return [o.name, g]; }))); placeT.colorSpace = THREE.SRGBColorSpace; // blender/places.py
+export const FOLK = [bc3('people_c', 2048, 1024), bc3('people_n', 2048, 1024)]; FOLK[0].colorSpace = THREE.SRGBColorSpace; // blender/people.py
 { // the sea gallery: its stone parts get the terraces' masonry, the beams and slab get plain concrete; the back of it is darkest
   const g = PLACE.gal, P = g.attributes.position, N = g.attributes.normal, ix = g.index, nf = ix ? ix.count / 3 : P.count / 3, uv = new Float32Array(P.count * 2), k = new Float32Array(P.count), l = new Float32Array(P.count * 2);
   for (let f = 0; f < nf; f++) { const v = [0, 1, 2].map(q => ix ? ix.getX(f * 3 + q) : f * 3 + q), y = v.map(q => P.getY(q)), x = v.map(q => P.getX(q)), stone = Math.min(...x.map(Math.abs)) > 10.2 && Math.max(...x) - Math.min(...x) < 5 && !(Math.min(...y) > 3.85 && Math.max(...y) < 4.25) && !(Math.min(...y) > 6.5 && Math.max(...x.map(Math.abs)) < 11.6);
@@ -254,11 +248,24 @@ export const FOLK = await Promise.all([bc3('people_c', 2048, 1024), bc3('people_
 for (const [k, g] of Object.entries(PLACE)) if (/old|villa/.test(k)) { // the same house without curtains, shutters and railings, for far away: every triangle under .6 m2 left out
   const o = g.userData.thin = new THREE.BufferGeometry(), P = g.attributes.position, ix = [], [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()); for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); for (let i = 0; i < g.index.count; i += 3) { const t = [0, 1, 2].map(q => g.index.getX(i + q)); a.fromBufferAttribute(P, t[0]); b.fromBufferAttribute(P, t[1]).sub(a); c.fromBufferAttribute(P, t[2]).sub(a); if (b.cross(c).length() > 1.2) ix.push(...t); } o.setIndex(ix); }
 export const scan = {}, skyT = {}, SURF = {}, PLANT = {}, NEAR3 = {}, WALL_T = []; // GPU copies are dropped with each road and come back by themselves when a road needs them again
-export const [barkT, stoneT, tarT, conT, paveT, wearT, aspT, seaT, railT, zincT, builtT, BUILT] = await Promise.all([tile('s_bark.png'), tile('s_stone.png'), tile('s_tarred_gravel.png'), tile('s_concrete.png'), tile('s_paving.png'), tile('s_wear.png'), tile('s_asphalt.png'), tile('s_water.png'), tile('t_rail.png'), tile('s_rail.png'), bc3('b_road', 4096, 4096), new GLTFLoader().loadAsync(new URL('../models/roadside.glb', import.meta.url).href).then(({ scene }) => Object.fromEntries(scene.children.map(o => (o.geometry.userData.id = o.name, [o.name, o.geometry])))), ...['rock_face_03', 'rock_08', 'cliff_side', 'withered_grass', 'sparse_grass', 'snow_02', 'dry_ground_rocks'].flatMap(n => [tile(`s_${n}.png`).then(q => { scan[n] = [q, scan[n]?.[1]]; }), tile(`c_${n}.jpg`).then(q => { scan[n] = [scan[n]?.[0], q]; })]),
-  ...Object.keys(SKIES).map(n => pic(`sky_${n}.jpg`).then(q => { q.wrapS = THREE.RepeatWrapping; skyT[n] = q; })), ...['pass', 'coast', 'mesa', 'wood', 'corniche'].map(n => Promise.all([bc3(`p_${n}`, n === 'corniche' ? 4096 : 8192), bc3(`n_${n}`, n === 'corniche' ? 2048 : 4096)]).then(q => { PLANT[n] = q; })), Promise.all([bc3('p_city', 8192, 2048), bc3('n_city', 4096, 1024)]).then(q => { PLANT.city = q; }), ...['pass', 'coast'].map(n => Promise.all([bc3(`b_${n}`, 2048), fetch(new URL(`../models/b_${n}.json`, import.meta.url)).then(q => q.json())]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; NEAR3[n] = q; })), ...[0, 1, 2, 3].map(k => Promise.all([pic(`f_${k}.webp`), pic(`g_${k}.webp`)]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; q.forEach(o => { o.anisotropy = 8; }); WALL_T[k] = q; }))]);
+export const [barkT, stoneT, tarT, conT, paveT, wearT, aspT, seaT, railT, zincT] = ['s_bark', 's_stone', 's_tarred_gravel', 's_concrete', 's_paving', 's_wear', 's_asphalt', 's_water', 't_rail', 's_rail'].map(n => tile(n + '.png')), builtT = bc3('b_road', 4096, 4096);
+export const BUILT = await glb('roadside.glb').then(({ scene }) => Object.fromEntries(scene.children.map(o => (o.geometry.userData.id = o.name, [o.name, o.geometry]))));
+for (const n of ['rock_face_03', 'rock_08', 'cliff_side', 'withered_grass', 'sparse_grass', 'snow_02', 'dry_ground_rocks']) scan[n] = [tile(`s_${n}.png`), tile(`c_${n}.jpg`)];
+for (const n in SKIES) { skyT[n] = pic(`sky_${n}.jpg`); skyT[n].wrapS = THREE.RepeatWrapping; }
+for (const n of ['pass', 'coast', 'mesa', 'wood']) PLANT[n] = [bc3(`p_${n}`, 8192), bc3(`n_${n}`, 4096)]; PLANT.city = [bc3('p_city', 8192, 2048), bc3('n_city', 4096, 1024)];
+PLANT.corniche = [['p', 4096], ['n', 2048]].map(([k, w]) => bc3(k + '_corniche', w, w, async () => { // the Corniche grows pines, cypresses and palms over the coast's trees and scrub at half size
+  const [top, low] = await Promise.all([levels(k + '_corniche', w, w / 2), levels(k + '_coast', w * 2, w)]); return top.map((q, i) => { const d = new Uint8Array(q.data.length * 2); d.set(low[i + 1].data); d.set(q.data, q.data.length); return { data: d, width: q.width, height: q.height * 2 }; }); }));
+await Promise.all(['pass', 'coast'].map(async n => { NEAR3[n] = [bc3(`b_${n}`, 2048), await json(`b_${n}.json`)]; NEAR3[n][0].colorSpace = THREE.SRGBColorSpace; }));
+for (const k of [0, 1, 2, 3]) { WALL_T[k] = [pic(`f_${k}.webp`), pic(`g_${k}.webp`)]; WALL_T[k][0].colorSpace = THREE.SRGBColorSpace; for (const o of WALL_T[k]) o.anisotropy = 8; }
 for (const [k, a, b] of [['coast', 'rock_face_03', 'withered_grass'], ['pass', 'rock_08', 'sparse_grass'], ['snow', 'rock_08', 'snow_02'], ['mesa', 'cliff_side', 'dry_ground_rocks'], ['city', 'rock_08', 'dry_ground_rocks']]) SURF[k] = [scan[a][0], scan[b][0], scan[a][1], scan[b][1]];
-for (const k of [0, 1]) { const top = PLANT.corniche[k], low = PLANT.coast[k].mipmaps; top.mipmaps.forEach((q, i) => { const d = new Uint8Array(q.data.length * 2); d.set(low[i + 1].data); d.set(q.data, q.data.length); q.data = d; q.height *= 2; }); top.image.height *= 2; } // the Corniche grows pines, cypresses and palms over the coast's trees and scrub at half size
 railT.colorSpace = builtT.colorSpace = THREE.SRGBColorSpace; for (const [q] of Object.values(PLANT)) q.colorSpace = THREE.SRGBColorSpace;
+// What a road shows, so that it can be fetched before the curtain goes up. A picture that is forgotten here comes when it is first drawn, a moment late (test/web.mjs looks for those).
+export function needs(st, mood) {
+  const T = lightOf(st, mood), id = st.id, look = st.look || id, corn = look === 'corniche', via = look === 'via', timber = look === 'timber', q = [tarT, conT, wearT, aspT, zincT, railT, builtT, ...FOLK]; if (T.photo) q.push(skyT[T.photo[0]]);
+  if (st.points) return [...q, ...SURF.pass, scan.dry_ground_rocks[0], ...PLANT.pass, ...PLANT.coast];
+  q.push(...SURF[id === 'pass' && T.snow ? 'snow' : id], ...PLANT[T.wood ? 'wood' : corn || via ? 'corniche' : id], seaT); if (NEAR3[id]) q.push(NEAR3[id][0]); if (st.look) q.push(placeT); if (id === 'city') q.push(paveT, ...WALL_T.flat()); if (corn) q.push(stoneT); if (timber) q.push(barkT);
+  if (id === 'coast' || id === 'pass' && !timber && !T.snow) q.push(frontT[piece(st) * 2], frontT[piece(st) * 2 + 1], frontT[id === 'pass' ? 4 : 5]); return q;
+}
 // City walls (blender/facades.py). uv counts bays (2.6 m) and floors (3.2 m); uv.x < -5 means plain trim whose tone is uv.y. Behind the glass every bay is a real room: the shader walks the view ray to its walls, floor and ceiling.
 let names; const shopNames = () => names ||= canvas(1024, 512, x => { x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 512); x.fillStyle = '#fff'; x.font = '800 47px "Avenir Next Condensed", "Arial Narrow"'; x.textAlign = 'center'; x.textBaseline = 'middle';
   'BAKERY,BREAD & CAKES,COFFEE,OPEN LATE,BOOKS,OLD & NEW,PHARMACY,24 HOURS,FLOWERS,EVERY DAY,DELI,HOT FOOD,HOTEL,ROOMS,BARBER,WALK IN,RECORDS,BUY & SELL,TAILOR,REPAIRS,LAUNDRY,SAME DAY,SUSHI,TAKE AWAY,OPTICIAN,EYE TESTS,GALLERY,PRINTS,WINES,CELLAR,CAMERAS,FILM'.split(',').forEach((s, i) => x.fillText(s, (i % 4 + .5) * 256, ((i >> 2) + .54) * 64, 236)); });

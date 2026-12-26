@@ -61,7 +61,10 @@ Your work stays yours. By sending it, you agree to share it under the [project's
 | `src/audio.js` | Engines, tyres and music |
 | `main.js`, `preload.cjs`, `update.js` | The window, and finding and fetching new versions |
 | `win/`, `.github/workflows/release.yml` | The Windows installer, and publishing a version |
-| `src/touch.js`, `src/pads.js` | Touch controls, and telling gamepads apart |
+| `src/touch.js`, `src/tilt.js`, `src/pads.js` | Touch controls, steering by tilt, and telling gamepads apart |
+| `src/assets.js` | Fetches models and pictures, on the web only when a road needs them |
+| `tools/web.js` | Builds the browser version in `dist-web`: `node tools/web.js` |
+| `tools/phone.py` | Makes the pictures for phones in `models/phone`. Run it again when a picture has changed |
 | `src/menu.js`, `src/hud.js` | Menus and the race display |
 | `test.js`, `test/` | The simulated races |
 

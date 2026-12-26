@@ -73,7 +73,7 @@ The game is tuned to hold 60 frames a second, full screen, on an M1 MacBook Air,
 
 PlayStation and Nintendo pads work the same way, and the game shows the names of their buttons.
 
-**On a touch screen** the controls appear at the first touch. Slide the left thumb to steer, or choose two buttons under Settings. The right thumb has gas, brake, nitro and drift, and can roll from one to the next.
+**On a touch screen** the controls appear at the first touch. Turn the phone or tablet like a wheel to steer. Gas and nitro are under the right thumb, brake and drift under the left, and a thumb can roll from one to the next. Under Settings you can steer with a thumb or with two buttons instead.
 
 Traffic can be one-way, two-way or off, and there is optional help with braking.
 
@@ -95,7 +95,8 @@ Changes made to LIBRACE by Reza Saffari, starting on 26 December 2026:
 
 - The name and the logo, on the screens, over the start line and in neon on the garage wall.
 - A Windows version in one installer file, with full screen keys and the faster graphics chip chosen on laptops.
-- Touch controls, and gamepads by any maker shown with their own button names. A race pauses if the gamepad loses contact.
+- A version for the browser, on computers, phones and tablets. The start menu comes first and each road is fetched when it is needed.
+- Steering by tilting the phone or tablet, touch controls, and gamepads by any maker shown with their own button names. A race pauses if the gamepad loses contact.
 - Updates: the start menu shows when there is a newer version. On Windows one press fetches and installs it.
 - Open fonts, Barlow Condensed and Nunito Sans, where the Mac fonts are missing.
 

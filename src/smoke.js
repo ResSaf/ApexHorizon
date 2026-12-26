@@ -1,8 +1,10 @@
 // Everything that drifts, sprays or sparks. Each puff is written once, when it is born; where it is and how it looks after that is worked out on the graphics chip.
 // Smoke plays a film of a real fluid simulation (blender/smoke.py) that stores how much light gets through from each side, so the sun, street lamps and tail lights shape it.
 import * as THREE from 'three';
+import { pic } from './assets.js';
 import { BEAMS, BEAM } from './shade.js';
-const N = 1100, S = 16, data = new Float32Array(N * S), buf = new THREE.InstancedInterleavedBuffer(data, S).setUsage(THREE.DynamicDrawUsage), film = new THREE.TextureLoader().load(new URL('../models/smoke.png', import.meta.url).href);
+const N = 1100, S = 16, data = new Float32Array(N * S), buf = new THREE.InstancedInterleavedBuffer(data, S).setUsage(THREE.DynamicDrawUsage);
+export const film = pic('smoke.png');
 film.anisotropy = 1; film.generateMipmaps = true; film.minFilter = THREE.LinearMipmapLinearFilter;
 const geo = new THREE.InstancedBufferGeometry(); geo.instanceCount = N; { const c = Math.SQRT2 - 1; geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]); geo.setAttribute('position', new THREE.Float32BufferAttribute([[1, c], [c, 1], [-c, 1], [-1, c], [-1, -c], [-c, -1], [c, -1], [1, -c]].flatMap(([x, y]) => [x, y, 0]), 3)); } /* eight-sided: the corners of a square would be empty */ ['born', 'go', 'tint', 'way'].forEach((k, i) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, 4, i * 4)));
 export const smokeU = { now: { value: 0 }, film: { value: film }, sun: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, amb: { value: new THREE.Color() }, lampP: { value: [] }, lampC: { value: [] }, tail: { value: new THREE.Vector4() }, tailC: { value: new THREE.Color() }, ...BEAMS };

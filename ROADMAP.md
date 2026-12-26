@@ -20,21 +20,22 @@ What is planned for Apex Horizon, in order. Each step is finished and tested bef
 ## 1. Phone test
 
 - [x] Touch controls
-- [ ] One road and one car in the browser
-- [ ] Menus that fit a phone screen
-- [ ] Pictures in a format that phones can read, loaded one road at a time
+- [x] Steering by tilting the phone, with gas and nitro under the right thumb and brake and drift under the left
+- [x] The game in the browser
+- [x] Menus that fit a phone screen
+- [x] Pictures in a format that phones can read, loaded one road at a time
 - [ ] Decide after a test on a real iPhone. If it does not run smoothly, the game stays on computers.
 
 ## 2. Play anywhere
 
-- [ ] Play in the browser on a computer, without a download of the whole game first
+- [x] Play in the browser on a computer, without a download of the whole game first
+- [ ] Put the browser version on a web address
 - [ ] Start page where you choose car, road, weather and time of day
 - [ ] Larger text and clearer contrast, with a text size setting
 - [ ] Saved progress on every platform
 
 ## 3. From Avanti!
 
-- [ ] Steering by tilting the phone
 - [ ] Stages from start to finish, one after another
 - [ ] Apple Music in the car
 

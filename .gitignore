@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-web/
+.wrangler/
 __pycache__/
 .DS_Store
 models/ud_*/

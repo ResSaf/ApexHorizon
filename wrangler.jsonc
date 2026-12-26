@@ -1,0 +1,6 @@
+// The web version on Cloudflare: node tools/web.js, then npx wrangler deploy. The files are served as they are; there is no server code.
+{
+  "name": "apex-horizon",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist-web" }
+}

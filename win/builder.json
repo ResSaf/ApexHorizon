@@ -19,6 +19,7 @@
     "src/**",
     "models/**",
     "!models/private/**",
+    "!models/phone/**",
     "LICENSE",
     "CREDITS.md",
     "node_modules/three/build/*.js",

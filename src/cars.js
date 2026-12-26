@@ -2,7 +2,7 @@
 import { MeshoptSimplifier as MO } from 'three/addons/libs/meshopt_simplifier.module.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { WEB, bytes, glb } from './assets.js';
 import { CARS, clamp } from './sim.js';
 import { patch, glare } from './shade.js';
 
@@ -130,16 +130,16 @@ function split(node, wheel, big) { // -> { paint, glass, ..., trim }
 // Above about 30 mph the spokes smear into a see-through disc, as they do on film.
 const blurMat = std(0x8a8a8a, .5, .85, { transparent: true, vertexColors: true, depthWrite: false, side: THREE.DoubleSide });
 // Cars that stay on this Mac: models/private is never committed, and the game is complete without it.
-const MINE = await fetch(new URL('../models/private/cars.json', import.meta.url)).then(r => r.json()).catch(() => []); CARS.push(...MINE);
+const MINE = WEB ? [] : await fetch(new URL('../models/private/cars.json', import.meta.url)).then(r => r.json()).catch(() => []); CARS.push(...MINE);
 const plateMat = Object.fromEntries([...MINE.map(c => [c.id, c.plate]), ['halcyon', 'HLC 010'], ['solenne', 'SOL 8GT'], ['ibex', 'IBX 006'], ['corvid', 'CRV 04R'], ['aurelian', 'ARL 001']].map(([k, txt]) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#e8e6dc'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c8501e'; x.fillRect(0, 0, 44, 128); x.fillStyle = '#16181c'; x.font = '800 104px "DIN Condensed", "Avenir Next Condensed", Helvetica'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 278, 70, 430); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [k, std(0xffffff, .5, 0, { map: t })]; }));
 const TIPS = { halcyon: [-.17, -.06, .06, .17], solenne: [-.56, -.45, .45, .56], ibex: [-.09, .09], corvid: [.50, .60], aurelian: [-.07, .07], ...Object.fromEntries(MINE.map(c => [c.id, c.tips])) };
-const loader = new GLTFLoader(), SPORT = ['halcyon', 'solenne', 'ibex', 'corvid', 'aurelian'], STREET = ['sedan', 'hatch', 'van', 'bus', 'truck'], files = [...SPORT, ...STREET.map(k => k + '_lo')], SH = {};
+const SPORT = ['halcyon', 'solenne', 'ibex', 'corvid', 'aurelian'], STREET = ['sedan', 'hatch', 'van', 'bus', 'truck'], files = [...SPORT, ...STREET.map(k => k + '_lo')], SH = {};
 const BIG = { bus_lo: [[-2.75, 2.75], [1.142, 1.142]], truck_lo: [[-3.32, 3.2], [1.11, 1]] }; // their wheels are modelled into the body (blender/cars.py), so the files carry no axles
 await Promise.all([...files, ...MINE.map(c => c.id)].map(async f => {
-  const { scene } = await loader.loadAsync(new URL(`../models/${files.includes(f) ? f : 'private/' + f}.glb`, import.meta.url).href), n = k => scene.getObjectByName(k), body = n('body'), u = body.userData, parts = split(body, false, BIG[f]); parts.paint.computeBoundingBox(); const b = parts.paint.boundingBox;
+  const { scene } = await glb(`${files.includes(f) ? f : 'private/' + f}.glb`), n = k => scene.getObjectByName(k), body = n('body'), u = body.userData, parts = split(body, false, BIG[f]); parts.paint.computeBoundingBox(); const b = parts.paint.boundingBox;
   SH[f] = { parts, wheel: n('wheelF') && [split(n('wheelF'), true), split(n('wheelR'), true)], axles: BIG[f]?.[0] || u.axles, tw: BIG[f]?.[1] || u.tw, eye: u.eye, W: u.W, tipY: u.tipz, L: b.max.z - b.min.z, tail: b.max.z }; if (!(SH[f].axles?.length === 2 && SH[f].tw?.length === 2)) throw Error(f + ' has no wheel positions: it would be solid but never drawn');
 }));
-const CAB = await loader.loadAsync(new URL('../models/cockpit.glb', import.meta.url).href).then(({ scene }) => { const all = n => { return split(scene.getObjectByName(n)).trim; }; return { trim: all('body'), wheel: all('wheelF'), hand: all('handL'), arm: all('armL') }; });
+const CAB = await glb('cockpit.glb').then(({ scene }) => { const all = n => { return split(scene.getObjectByName(n)).trim; }; return { trim: all('body'), wheel: all('wheelF'), hand: all('handL'), arm: all('armL') }; });
 // Traffic is one body with its wheels on. The spokes stay apart, so that at speed a blur can take their place, and so do the lamps that blink: [left, right].
 const HUBS = { truck_lo: [[-3.32, 1.11], [-1.95, 1], [2.05, 1], [3.2, 1]], bus_lo: [[-2.75, 1.142], [2.75, 1.142]] };
 for (const k of STREET.map(k => k + '_lo')) {
@@ -161,7 +161,7 @@ const slim = (g, err, nw, cw = 4) => {
 };
 if (/slim/.test(location.search)) window.SLIM = slimmable.flatMap(([g, ...how]) => { const q = slim(g, ...how); return [g.index.count, q.length, ...q]; });
 else {
-  const a = new Uint32Array(await (await fetch(new URL('../models/slim.bin', import.meta.url))).arrayBuffer()); let p = 0;
+  const a = new Uint32Array(await bytes('slim.bin')); let p = 0;
   for (const [g] of slimmable) { const was = a[p++], n = a[p++], ix = a.subarray(p, p += n); if (was !== g.index.count) { console.error('models/slim.bin is out of date: cars drawn in full'); break; } g.setIndex(new THREE.BufferAttribute(ix.slice(), 1)); }
 }
 // Fire from the exhaust: a string of soft glowing puffs out of the mouth of each pipe, so it has body from every side, even from straight behind. How deep its object is scaled is how hard it burns.

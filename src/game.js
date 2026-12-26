@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makePost } from './post.js';
 import { CARS, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, follow, buildPath, stand, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, vs } from './sim.js';
-import { buildWorld, MOODS, STORM, stormy, MIRROR } from './world.js';
+import { buildWorld, MOODS, STORM, stormy, MIRROR, needs } from './world.js';
+import { DRAWS, PHONE, WEB, missed, net } from './assets.js';
 import { PASS } from './grass.js';
 import * as K from './career.js';
 import { field, driveRival } from './rivals.js';
@@ -12,7 +13,7 @@ import { menus } from './menu.js';
 import { makeHud } from './hud.js';
 import { makeGarage } from './garage.js';
 import { shade, fineSun, glare, BLINK } from './shade.js';
-import { smoke, smokeU, puff, clearSmoke } from './smoke.js';
+import { smoke, smokeU, puff, clearSmoke, film as puffT } from './smoke.js';
 import { still, put } from './rewind.js';
 import { makeCar, makeCockpit, parked, SHELL_LEN, carMats, carSun, carDisc, carRain, reflect, resetReflect } from './cars.js';
 import { holder } from './pads.js';
@@ -70,12 +71,19 @@ const panel = makeHud({ $, set }), goal = { textContent: '' }; let feedT = 0;
 const feed = (t, s = 3) => { if (feedT > 1.4) return; panel.feed(t, s); feedT = s; }; // one quiet line about the rivals
 const say = (t, sub = '', s = 1.6) => panel.say(t, sub, s, /^(WRECKED|CHAIN LOST)$/.test(t));
 
+// ---- roads are fetched when they are wanted ----
+let blank = false; const pictures = (i, m) => [...needs(STAGES[i], m), puffT], mine = new Set(), shown = (i = stI, m = moodI) => pictures(i, m).every(q => q.here), rest = ms => new Promise(ok => setTimeout(ok, ms));
+async function fetchRoad(i, mood) { // keeps asking until everything is here
+  const q = pictures(i, mood); for (;;) try { await Promise.all(q.map(t => (mine.add(t), t.fetch()))); $('pct').classList.remove('lost'); return; } catch (e) { console.warn(e); $('pct').classList.add('lost'); await rest(2500); }
+}
+function layRoad(i, mood) { loadStage(i, mood); const q = new Set(pictures(i, mood)); for (const t of mine) if (!q.has(t)) { t.drop(); mine.delete(t); } if (blank && shown()) { blank = false; skylight(STAGES[i]); } } // built, the last road's pictures let go
+net.told.add((got, want) => { $('pct').textContent = want > got ? `${Math.floor(got / 1e6)} of ${Math.ceil(want / 1e6)} MB` : ''; });
 let loaded = '', envRT; function loadStage(i, mood = 0) {
   const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; road = `${i}.${mood}.`; const st = STAGES[i];
-  budget = { pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6; ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
+  budget = (PHONE ? .45 : 1) * ({ pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6); ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
   path = buildPath(st); world = buildWorld(st, path, oneWay(), mood, parked); scene.add(world.root); post.tv = world.tv; const T = world.T; post.recall = T.wet > .3 && !T.snow || T.mirror > .5 || T.shaft > 0 || !!world.river; if (T.rain) { budget *= .86; ratio = cap(); resize(); } // drops, spray and mirrors cost more
-  scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
-  const now = world; skylight(st); world.far?.then(() => { if (world === now) skylight(st); }); // once more when the mountains are in
+  scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = PHONE ? 1024 : st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
+  blank = !shown(); const now = world; skylight(st); world.far?.then(() => { if (world === now) skylight(st); }); // once more when the mountains are in
   head.intensity = T.night ? 420 : 0; grade();
   sp.fill(0); sg.attributes.position.needsUpdate = true;
 }
@@ -144,14 +152,14 @@ function readInput(dt) {
     const b = i => g.buttons[i]?.value || 0, ax = g.axes[0]; if (Math.abs(ax) > .1) st = Math.sign(ax) * ((Math.abs(ax) - .1) / .9) ** 1.5; const foot = x => clamp((x - .04) / .92, 0, 1) ** 1.3; /* fine control early in the travel */ thr = Math.max(thr, foot(b(7))); brk = Math.max(brk, foot(b(6))); hand ||= b(0); nx ||= b(2); look ||= b(1);
     if (mode === 'count' && b(7) > .5 && !padWas[7]) press = count; [[3, 'KeyC'], [5, 'KeyE'], [4, 'KeyQ'], [10, 'KeyH'], [8, 'KeyR'], [14, 'KeyZ']].forEach(([i, k]) => { if (b(i) > .5 && !padWas[i]) act(k); }); if (b(9) > .5 && !padWas[9]) pause(); if (g.buttons.some(q => q.value > .5)) { padOn = true; T.use(false); } padWas = g.buttons.map(q => q.value > .5);
   }
-  const h = T.v; st ||= h.steer; thr = Math.max(thr, h.thr); brk = Math.max(brk, h.brk); hand ||= h.hand; nx ||= h.nos;
+  const h = T.v; st ||= T.steer; thr = Math.max(thr, h.thr); brk = Math.max(brk, h.brk); hand ||= h.hand; nx ||= h.nos;
   steerTo(me, st, dt); const go = nx && nos > .01 && !me.crash && mode === 'race'; if (go && !burn) sfx.whoosh(); burn = go ? Math.min(1, burn + dt * 6) : Math.max(0, burn - dt * 4); nos = clamp(nos + (go ? -.24 / (1 + (me.spec.nitro || 0) * .15) : .018 + tow * .05) * dt, 0, 1); me.boost = 1 + burn * (.95 + (me.spec.nitro || 0) * .1) + tow * .2 + (launch > 0 ? .5 : 0); if (go) thr = 1;
   const i = { thr, brk, hand }; if (opt.assist) return opt.brake ? brakeHelp(me, i, path) : i; return assist(me, i, path, dt, !!opt.brake);
 }
 
 // ---- race ----
 function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; loadStage(rule.st, rule.mood); (store.fit ||= {})[fit()] = Math.min(1, (store.fit[fit()] ?? .76) * 1.03); save(); /* each race tries a little more again */ mode = 'count'; frames = late = 0; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
-function drive1(ev) { rule = ev || quick(); if (ev?.type === 'cup') { if (career.cup?.id !== ev.id) career.cup = K.cupStart(ev); const [st, mood] = K.EVENTS.find(e => e.id === ev.id).rounds[career.cup.round]; rule = { ...ev, st, mood }; } $('load').innerHTML = UI.plate(rule); $('load').style.opacity = 1; setTimeout(() => { start(); count = 4.1; if (ev?.goal && !career.goals[ev.id]) { feed('Bonus: ' + K.goalText(ev).toLowerCase(), 4); } let n = 4; const lift = () => n-- ? requestAnimationFrame(lift) : $('load').style.opacity = 0; lift(); /* first frames compile and upload behind the curtain */ }, 80); }
+function drive1(ev) { rule = ev || quick(); if (ev?.type === 'cup') { if (career.cup?.id !== ev.id) career.cup = K.cupStart(ev); const [st, mood] = K.EVENTS.find(e => e.id === ev.id).rounds[career.cup.round]; rule = { ...ev, st, mood }; } $('load').innerHTML = UI.plate(rule); $('load').style.opacity = 1; fetchRoad(rule.st, rule.mood).then(() => rest(80)).then(() => { layRoad(rule.st, rule.mood); start(); count = 4.1; if (ev?.goal && !career.goals[ev.id]) { feed('Bonus: ' + K.goalText(ev).toLowerCase(), 4); } let n = 4; const lift = () => n-- ? requestAnimationFrame(lift) : $('load').style.opacity = 0; lift(); /* first frames compile and upload behind the curtain */ }); }
 function toMenu(scr) { mode = 'menu'; photo = null; show('hud', 0); rule = { ...quick(), type: 'race' }; setup(); UI.show(typeof scr === 'string' ? scr : 'home'); }
 let was; function pause() { if (mode === 'race' || mode === 'count') { was = mode; mode = 'pause'; UI.show('pause'); } else if (mode === 'pause') { if (photo) return snapEnd(); mode = was; UI.show(null); document.activeElement?.blur(); } }
 function snap() { photo = { p: .22, r: 6.2 }; orbitA = camH + .7; UI.show('photo'); show('hud', 0); }
@@ -367,8 +375,8 @@ function frame(now, forced, skip) {
   if (muted !== away) audio.suspend(muted = away);
   if (away && forced === undefined && mode !== 'race' && ++frames % 20) return; // in the background: idle, so the fanless Mac stays cool
   if (play?.hold) { last = now; UI.pad(pad(), 0); driveAudio(me, false, {}); return post.render(scene, cam); }
-  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1 - .65 * calm; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; const g0 = pad(), menu = UI.screen; UI.pad(g0, dt); if (menu && g0) padWas = g0.buttons.map(q => q.value > .5); /* the press that closed the menu is not a press on the road */ T.show(mode === 'race' || mode === 'count');
-  if (mode === 'menu' && !photo && (UI.screen === 'home' || UI.screen === 'garage')) { indoors(dt); musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { hall: garage.lit.x }); }
+  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1 - .65 * calm; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; const g0 = pad(), menu = UI.screen; UI.pad(g0, dt); if (menu && g0) padWas = g0.buttons.map(q => q.value > .5); /* the press that closed the menu is not a press on the road */ T.show(mode === 'race' || mode === 'count', nos);
+  if (mode === 'menu' && !photo && (UI.screen === 'home' || UI.screen === 'garage' || !shown())) { indoors(dt); musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { hall: garage.lit.x }); }
   if (inside) { inside = false; garage.leave(); grade(); resetReflect(); scene.add(me.vis.g); }
   if (photo) { orbitA += (K1('ArrowRight') - K1('ArrowLeft')) * dt * 1.3; photo.p = clamp(photo.p + (K1('ArrowUp') - K1('ArrowDown')) * dt, -.05, 1.2); const g = me.vis.g.position, r = photo.r, c = Math.cos(photo.p); cam.up.set(0, 1, 0); cam.position.set(g.x - Math.sin(orbitA) * r * c, g.y + .35 + Math.sin(photo.p) * r, g.z + Math.cos(orbitA) * r * c); cam.lookAt(g.x, g.y + .6, g.z); cam.fov = 40; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cockpit.g.visible = false; me.vis.body.visible = true; for (const w of me.vis.wheels) w.hub.visible = true; post.U.sp.value = 0; post.U.sun.value.z = 0; world.update(clock, cam.position, me.s, 0); return post.render(scene, cam); }
   if (mode !== 'pause') {
@@ -391,12 +399,13 @@ function frame(now, forced, skip) {
 
 // ---- menu ----
 function setOpt(k, d = 1) { opt[k] = (opt[k] + d + OPTS[k][1].length) % OPTS[k][1].length; store.opt = opt; save(); reload(stI); }
-function reload(i, m = moodI) { rule = { ...quick(), st: i, mood: m, type: 'race' }; $('load').innerHTML = ''; $('load').style.opacity = 1; setTimeout(() => { loadStage(i, m); setup(); UI.draw(); $('load').style.opacity = 0; }, 60); }
+let wanted = 0; function reload(i, m = moodI) { rule = { ...quick(), st: i, mood: m, type: 'race' }; $('load').innerHTML = ''; $('load').style.opacity = 1; const n = ++wanted; (WEB ? rest(60) : Promise.all([fetchRoad(i, m), rest(60)])).then(() => { if (n !== wanted) return; layRoad(i, m); setup(); UI.draw(); $('load').style.opacity = 0; }); } // on the web a road is fetched when it is driven, not when it is looked at
 function pickCar(i, p) { carI = i; paint = p ?? store['paint' + i] ?? CARS[i].color; if (p !== undefined) store['paint' + i] = p; store.car = i; store.paint = paint; save(); setup(); UI.draw(); }
 function pickStage(i, m = 0) { store.st = i; store.mood = m; save(); reload(i, m); }
 const UI = menus({ $, store, save, career, set, volumes, opt, OPTS, COLORS, STAGES, CARS, K, fmt, moods, sfx, setOpt, pickCar, pickStage, drive: drive1, resume: pause, restart: () => rule.id ? drive1(rule) : drive1(), toMenu, snap, snapEnd, savePhoto, watch, unwatch, seek, follow: d => { play.dir.follow(d); seek(0); }, hold: () => { play.hold = !play.hold; }, get canWatch() { return reel.n > 60; }, resize: () => { ratio = cap(); resize(); }, get car() { return carI; }, get paint() { return paint; }, get stage() { return stI; }, get mood() { return moodI; }, get mode() { return mode; }, get rule() { return rule; }, get miles() { return (path.finish / (set.kmh ? 1000 : 1609)).toFixed(1) + (set.kmh ? ' km' : ' mi'); }, best: () => { rule = quick(); return store[bestKey()]; } });
 
-addEventListener('pointerdown', initAudio); if (!moods(stI)[moodI]) moodI = 0; rule = quick(); loadStage(stI, moodI); setup(); UI.show('home'); initAudio(); $('load').style.opacity = 0;
+addEventListener('pointerdown', initAudio); if (!moods(stI)[moodI]) moodI = 0; rule = quick(); if (!WEB) await fetchRoad(stI, moodI); layRoad(stI, moodI); setup(); UI.show('home'); initAudio(); $('load').style.opacity = 0;
+if (WEB) { const e = career.cup && K.EVENTS.find(q => q.id === career.cup.id) || K.nextEvent(career), [i, m] = e ? e.rounds?.[0] || [e.st, e.mood] : [stI, moodI]; fetchRoad(i, m); } // the next event's road comes while the menu is read
 R.setAnimationLoop(t => window.__hold || frame(t));
 // Hook for automated play-tests.
-window.__g = { get play() { return play; }, get reel() { return reel; }, watch, unwatch, seek, garage, opt, career, store, UI, drive: drive1, finish, snap, get rule() { return rule; }, get score() { return score; }, get tow() { return tow; }, get ghost() { return ghost; }, get dmg() { return dmg; }, set count(v) { count = v; }, post, scene, storm, STORM, world: () => world, res(r) { ratio = r; resize(); }, get rivals() { return rivals; }, get nos() { return nos; }, get burn() { return burn; }, set nos(v) { nos = v; }, frame, start, toMenu, pickCar, loadStage, setup, keys, get me() { return me; }, get traffic() { return traffic; }, get mode() { return mode; }, get path() { return path; }, get ratio() { return ratio; }, info: () => R.info.render, mem: () => R.info.memory, set view(v) { view = v; } };
+window.__g = { STAGES, moods, cam, missed, needs, fetchRoad, layRoad, shown, PHONE, get play() { return play; }, get reel() { return reel; }, watch, unwatch, seek, garage, opt, career, store, UI, drive: drive1, finish, snap, get rule() { return rule; }, get score() { return score; }, get tow() { return tow; }, get ghost() { return ghost; }, get dmg() { return dmg; }, set count(v) { count = v; }, post, scene, storm, STORM, world: () => world, res(r) { ratio = r; resize(); }, get rivals() { return rivals; }, get nos() { return nos; }, get burn() { return burn; }, set nos(v) { nos = v; }, frame, start, toMenu, pickCar, loadStage, setup, keys, get me() { return me; }, get traffic() { return traffic; }, get mode() { return mode; }, get path() { return path; }, get ratio() { return ratio; }, info: () => R.info.render, mem: () => R.info.memory, set view(v) { view = v; } };
