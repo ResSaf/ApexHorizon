@@ -4,6 +4,7 @@ import { makePost } from './post.js';
 import { CARS, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, follow, buildPath, stand, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, sight, vs } from './sim.js';
 import { buildWorld, MOODS, STORM, stormy, MIRROR, needs } from './world.js';
 import { PHONE, WEB, missed, net, still as view1 } from './assets.js';
+import { cloud } from './cloud.js';
 import { moved, view as pane } from './view.js';
 import { PASS } from './grass.js';
 import * as K from './career.js';
@@ -24,11 +25,12 @@ import { initAudio, driveAudio, musicTick, sfx, audio, bang } from './audio.js';
 const $ = id => document.getElementById(id), MPH = 2.237, START = 60, HZ = 1 / 120;
 const show = (id, on) => $(id).classList.toggle('hide', !on);
 const fmt = t => `${t / 60 | 0}:${(t % 60).toFixed(2).padStart(5, '0')}`;
-let store = {}; try { store = JSON.parse(localStorage.cb || '{}') || {}; } catch { } /* a damaged save must not stop the game */ const save = () => { try { localStorage.cb = JSON.stringify(store); } catch { const g = Object.keys(store.ghosts || {}); if (!g.length) return; delete store.ghosts[g[0]]; save(); } }; // storage full: the oldest ghost goes, never the career
+let store = {}; try { store = JSON.parse(localStorage.cb || '{}') || {}; } catch { } /* a damaged save must not stop the game */ const writeSave = () => { try { localStorage.cb = JSON.stringify(store); } catch { const g = Object.keys(store.ghosts || {}); if (!g.length) return; delete store.ghosts[g[0]]; writeSave(); } }; let sync = null; const save = () => { sync?.note(); writeSave(); }; // storage full: the oldest ghost goes, never the career
 const COLORS = [0xd81e12, 0xf2b705, 0x0f3f8f, 0x0c5b3c, 0xe4e6e8, 0x17181c, 0x5a1670];
 
 const career = Object.assign(K.fresh(), store.career), set = Object.assign({ master: 8, music: 6, sfx: 10, kmh: 0, shake: 10, quality: 1, rumble: 1, tsteer: 0 }, store.set); store.career = career; store.set = set;
 for (const { id, mine, price, tier } of CARS) if (mine) { K.PRICE[id] = price; K.TIER[id] = tier; if (!career.own.includes(id)) career.own.push(id); } career.own = career.own.filter(id => K.carById(id) >= 0); // private cars are simply yours, and a save outlives the folder they came in
+let UI1 = null; sync = cloud({ store, keep: writeSave, changed: () => { if (UI1?.screen && mode !== 'race') UI1.draw(); } }); // the menu shows what came from another device
 const volumes = () => { audio.volMaster = set.master / 10; audio.volMusic = set.music / 10; audio.volSfx = set.sfx / 10; }; volumes();
 const speed = v => Math.abs(v) * (set.kmh ? 3.6 : MPH) | 0, unit = () => set.kmh ? 'km/h' : 'mph';
 
@@ -133,7 +135,7 @@ const K1 = k => keys[k] ? 1 : 0, KD = (...k) => k.some(q => keys[q]) ? 1 : 0;
 addEventListener('keydown', e => {
   if (e.metaKey) { for (const k in keys) delete keys[k]; return; } /* macOS never reports keys let go while Cmd is down */ if (/Arrow|Space|Tab/.test(e.code) && mode !== 'pause' && mode !== 'end') e.preventDefault(); keys[e.code] = 1; if (e.repeat) { if (/Space|Enter/.test(e.code)) e.preventDefault(); return; } /* a held handbrake must not press the results button */ initAudio();
   const c = e.code;
-  if (c === 'KeyM') { audio.music = !audio.music; if (mode !== 'menu') say(audio.music ? 'MUSIC ON' : 'MUSIC OFF', '', .8); }
+  if (c === 'KeyM' && UI.screen !== 'code') { audio.music = !audio.music; if (mode !== 'menu') say(audio.music ? 'MUSIC ON' : 'MUSIC OFF', '', .8); }
   if (UI.key(c, e)) return;
   if (c === 'Escape' || c === 'KeyP') return pause();
   if (mode === 'count' && /ArrowUp|KeyW/.test(c)) press = count;
@@ -422,7 +424,7 @@ function setOpt(k, d = 1) { opt[k] = (opt[k] + d + OPTS[k][1].length) % OPTS[k][
 const photoOf = $('still'); let seenRoad = ''; function lookAt(i, m) { const k = i < 0 ? '' : view1(i < 24 ? i % 12 : 24 + (i - 24) % ((STAGES.length - 24) / 2), m); if (k === seenRoad) return; seenRoad = k; if (!k) return void photoOf.replaceChildren(); const q = new Image(); q.onload = () => { if (seenRoad !== k) return; photoOf.append(q); setTimeout(() => { while (photoOf.firstChild !== q && q.parentNode) photoOf.firstChild.remove(); }, 350); }; q.onerror = () => { if (m) { q.onerror = null; q.src = view1(+k.match(/views\/(\d+)/)[1], 0); } }; q.src = k; }
 function pickCar(i, p) { carI = i; paint = p ?? store['paint' + i] ?? CARS[i].color; if (p !== undefined) store['paint' + i] = p; store.car = i; store.paint = paint; save(); setup(); UI.draw(); }
 function pickStage(i, m = 0) { store.st = stI = i; store.mood = moodI = m; save(); rule = quick(); UI.draw(); }
-const UI = menus({ $, store, save, career, set, volumes, opt, OPTS, COLORS, STAGES, CARS, K, fmt, moods, sfx, setOpt, pickCar, pickStage, drive: drive1, resume: pause, restart: () => rule.id ? drive1(rule) : drive1(), toMenu, snap, snapEnd, savePhoto, watch, unwatch, seek, follow: d => { play.dir.follow(d); seek(0); }, hold: () => { play.hold = !play.hold; }, get canWatch() { return reel.n > 60; }, resize: () => { ratio = cap(); resize(); }, get car() { return carI; }, get paint() { return paint; }, get stage() { return stI; }, get mood() { return moodI; }, get mode() { return mode; }, get rule() { return rule; }, get miles() { return (path.finish / (set.kmh ? 1000 : 1609)).toFixed(1) + (set.kmh ? ' km' : ' mi'); }, best: () => { rule = quick(); return store[bestKey()]; } });
+const UI = UI1 = menus({ $, sync, store, save, career, set, volumes, opt, OPTS, COLORS, STAGES, CARS, K, fmt, moods, sfx, setOpt, pickCar, pickStage, drive: drive1, resume: pause, restart: () => rule.id ? drive1(rule) : drive1(), toMenu, snap, snapEnd, savePhoto, watch, unwatch, seek, follow: d => { play.dir.follow(d); seek(0); }, hold: () => { play.hold = !play.hold; }, get canWatch() { return reel.n > 60; }, resize: () => { ratio = cap(); resize(); }, get car() { return carI; }, get paint() { return paint; }, get stage() { return stI; }, get mood() { return moodI; }, get mode() { return mode; }, get rule() { return rule; }, get miles() { return (path.finish / (set.kmh ? 1000 : 1609)).toFixed(1) + (set.kmh ? ' km' : ' mi'); }, best: () => { rule = quick(); return store[bestKey()]; } });
 
 for (const k of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(k, () => initAudio(), true); /* an iPhone lets sound start when the finger is lifted, not before */ if (!moods(stI)[moodI]) moodI = 0; rule = quick(); layRoad(stI, moodI); setup(); UI.show('home'); initAudio(); $('load').style.opacity = 0;
 if (WEB) { const e = career.cup && K.EVENTS.find(q => q.id === career.cup.id) || K.nextEvent(career), [i, m] = e ? e.rounds?.[0] || [e.st, e.mood] : [stI, moodI]; fetchRoad(i, m); } // the next event's road comes while the menu is read

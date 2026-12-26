@@ -1,6 +1,14 @@
-// The web version on Cloudflare. A push to the branch it follows builds and publishes it: node tools/web.js, then npx wrangler deploy. The files are served as they are; there is no server code.
+// The web version on Cloudflare. A push to the branch it follows builds and publishes it: node tools/web.js, then npx wrangler deploy.
 {
   "name": "apex-horizon",
+  "main": "server/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist-web" }
+  "assets": { "directory": "./dist-web" },
+  // Progress on all devices. With no id given, the first deploy makes the database and later ones use it again.
+  "d1_databases": [{ "binding": "DB", "database_name": "apex-horizon" }],
+  // Requests per address and minute: all of them, and new codes. Kept here and not in the dashboard, so the limits live in one place.
+  "ratelimits": [
+    { "name": "LIMIT_API", "namespace_id": "4201", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LIMIT_NEW", "namespace_id": "4202", "simple": { "limit": 5, "period": 60 } }
+  ]
 }
