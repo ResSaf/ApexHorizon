@@ -91,9 +91,9 @@ There is no bundler: the game is plain JavaScript modules that Electron loads as
 
 ## What has changed
 
-Changes made to LIBRACE by Reza Saffari, starting on 26 December 2026:
+Changes made by Reza Saffari, starting on 26 December 2026:
 
-- The name and the logo, on the screens, over the start line and in neon on the garage wall.
+- The logo, on the screens, over the start line and in neon on the garage wall.
 - A Windows version in one installer file, with full screen keys and the faster graphics chip chosen on laptops.
 - A version for the browser, on computers, phones and tablets. The start menu comes first and each road is fetched when it is needed.
 - Choosing a road in the menu takes no time: a photograph shows it, and the road is built when it is driven.
