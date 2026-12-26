@@ -1,0 +1,12 @@
+LIBRACE for Windows, an unofficial build
+
+The game was made by itsmesherry: https://github.com/itsmesherry/librace
+This copy was changed on 26 December 2026 by Reza Saffari so that it runs on Windows:
+the start-up code, the full screen keys and the fonts. The source is at
+https://github.com/ResSaf/librace, branch "windows".
+
+Code: GPL-3.0. Cars, scenery and pictures: CC BY-NC 4.0, by itsmesherry, so not for commercial use.
+Fonts: Barlow Condensed and Nunito Sans, SIL Open Font License 1.1.
+There is no warranty.
+
+F11 or Alt+Enter turns full screen on and off. Alt+F4 quits.

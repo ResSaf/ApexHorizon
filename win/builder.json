@@ -1,0 +1,48 @@
+{
+  "appId": "se.proximiti.librace-fork",
+  "productName": "LIBRACE",
+  "electronVersion": "45.8.2",
+  "directories": {
+    "output": "dist",
+    "buildResources": "win"
+  },
+  "npmRebuild": false,
+  "electronLanguages": [
+    "en-US"
+  ],
+  "files": [
+    "index.html",
+    "main.js",
+    "package.json",
+    "src/**",
+    "models/**",
+    "!models/private/**",
+    "LICENSE",
+    "CREDITS.md",
+    "node_modules/three/build/*.js",
+    "node_modules/three/examples/jsm/**",
+    "node_modules/three/LICENSE",
+    "node_modules/three/package.json",
+    "!node_modules/three/src/**",
+    "!node_modules/three/examples/fonts/**",
+    "node_modules/@fontsource/*/files/*-latin-*.woff2",
+    "node_modules/@fontsource/*/LICENSE"
+  ],
+  "extraFiles": [
+    {
+      "from": "win/READ-ME.txt",
+      "to": "READ-ME.txt"
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "dir",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "win/icon.ico"
+  }
+}
