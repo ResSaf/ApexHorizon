@@ -15,6 +15,8 @@ import { shade, fineSun, glare, BLINK } from './shade.js';
 import { smoke, smokeU, puff, clearSmoke } from './smoke.js';
 import { still, put } from './rewind.js';
 import { makeCar, makeCockpit, parked, SHELL_LEN, carMats, carSun, carDisc, carRain, reflect, resetReflect } from './cars.js';
+import { holder } from './pads.js';
+import { touch } from './touch.js';
 import { initAudio, driveAudio, musicTick, sfx, audio, bang } from './audio.js';
 
 const $ = id => document.getElementById(id), MPH = 2.237, START = 60, HZ = 1 / 120;
@@ -23,7 +25,7 @@ const fmt = t => `${t / 60 | 0}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 let store = {}; try { store = JSON.parse(localStorage.cb || '{}') || {}; } catch { } /* a damaged save must not stop the game */ const save = () => { try { localStorage.cb = JSON.stringify(store); } catch { const g = Object.keys(store.ghosts || {}); if (!g.length) return; delete store.ghosts[g[0]]; save(); } }; // storage full: the oldest ghost goes, never the career
 const COLORS = [0xd81e12, 0xf2b705, 0x0f3f8f, 0x0c5b3c, 0xe4e6e8, 0x17181c, 0x5a1670];
 
-const career = Object.assign(K.fresh(), store.career), set = Object.assign({ master: 8, music: 6, sfx: 10, kmh: 0, shake: 10, quality: 1, rumble: 1 }, store.set); store.career = career; store.set = set;
+const career = Object.assign(K.fresh(), store.career), set = Object.assign({ master: 8, music: 6, sfx: 10, kmh: 0, shake: 10, quality: 1, rumble: 1, tsteer: 0 }, store.set); store.career = career; store.set = set;
 for (const { id, mine, price, tier } of CARS) if (mine) { K.PRICE[id] = price; K.TIER[id] = tier; if (!career.own.includes(id)) career.own.push(id); } career.own = career.own.filter(id => K.carById(id) >= 0); // private cars are simply yours, and a save outlives the folder they came in
 const volumes = () => { audio.volMaster = set.master / 10; audio.volMusic = set.music / 10; audio.volSfx = set.sfx / 10; }; volumes();
 const speed = v => Math.abs(v) * (set.kmh ? 3.6 : MPH) | 0, unit = () => set.kmh ? 'km/h' : 'mph';
@@ -114,7 +116,8 @@ function spawn(e, ahead) {
 }
 
 // ---- input ----
-const pad = () => navigator.getGamepads?.().find(Boolean); let padWas = [];
+const held1 = holder(), pad = () => held1.pick(navigator.getGamepads?.()); let padWas = [], padOn = false;
+const T = touch({ root: $('touch'), set, gas: () => { if (mode === 'count') press = count; }, tap: (c, down) => { if (c === 'pause') return pause(); if (!down) return void delete keys[c]; if (c === 'KeyZ') keys[c] = 1; act(c); } });
 const K1 = k => keys[k] ? 1 : 0, KD = (...k) => k.some(q => keys[q]) ? 1 : 0;
 addEventListener('keydown', e => {
   if (e.metaKey) { for (const k in keys) delete keys[k]; return; } /* macOS never reports keys let go while Cmd is down */ if (/Arrow|Space|Tab/.test(e.code) && mode !== 'pause' && mode !== 'end') e.preventDefault(); keys[e.code] = 1; if (e.repeat) { if (/Space|Enter/.test(e.code)) e.preventDefault(); return; } /* a held handbrake must not press the results button */ initAudio();
@@ -136,10 +139,12 @@ function act(c) {
 }
 function readInput(dt) {
   let st = KD('ArrowRight', 'KeyD') - KD('ArrowLeft', 'KeyA'), thr = KD('ArrowUp', 'KeyW'), brk = KD('ArrowDown', 'KeyS'), hand = KD('Space'), nx = KD('ShiftLeft', 'ShiftRight'); look = KD('KeyB'); const g = pad();
+  if (!g && padOn) { padOn = false; pause(); } // a flat battery must not cost the race
   if (g) {
     const b = i => g.buttons[i]?.value || 0, ax = g.axes[0]; if (Math.abs(ax) > .1) st = Math.sign(ax) * ((Math.abs(ax) - .1) / .9) ** 1.5; const foot = x => clamp((x - .04) / .92, 0, 1) ** 1.3; /* fine control early in the travel */ thr = Math.max(thr, foot(b(7))); brk = Math.max(brk, foot(b(6))); hand ||= b(0); nx ||= b(2); look ||= b(1);
-    if (mode === 'count' && b(7) > .5 && !padWas[7]) press = count; [[3, 'KeyC'], [5, 'KeyE'], [4, 'KeyQ'], [10, 'KeyH'], [8, 'KeyR'], [14, 'KeyZ']].forEach(([i, k]) => { if (b(i) > .5 && !padWas[i]) act(k); }); if (b(9) > .5 && !padWas[9]) pause(); padWas = g.buttons.map(q => q.value > .5);
+    if (mode === 'count' && b(7) > .5 && !padWas[7]) press = count; [[3, 'KeyC'], [5, 'KeyE'], [4, 'KeyQ'], [10, 'KeyH'], [8, 'KeyR'], [14, 'KeyZ']].forEach(([i, k]) => { if (b(i) > .5 && !padWas[i]) act(k); }); if (b(9) > .5 && !padWas[9]) pause(); if (g.buttons.some(q => q.value > .5)) { padOn = true; T.use(false); } padWas = g.buttons.map(q => q.value > .5);
   }
+  const h = T.v; st ||= h.steer; thr = Math.max(thr, h.thr); brk = Math.max(brk, h.brk); hand ||= h.hand; nx ||= h.nos;
   steerTo(me, st, dt); const go = nx && nos > .01 && !me.crash && mode === 'race'; if (go && !burn) sfx.whoosh(); burn = go ? Math.min(1, burn + dt * 6) : Math.max(0, burn - dt * 4); nos = clamp(nos + (go ? -.24 / (1 + (me.spec.nitro || 0) * .15) : .018 + tow * .05) * dt, 0, 1); me.boost = 1 + burn * (.95 + (me.spec.nitro || 0) * .1) + tow * .2 + (launch > 0 ? .5 : 0); if (go) thr = 1;
   const i = { thr, brk, hand }; if (opt.assist) return opt.brake ? brakeHelp(me, i, path) : i; return assist(me, i, path, dt, !!opt.brake);
 }
@@ -362,7 +367,7 @@ function frame(now, forced, skip) {
   if (muted !== away) audio.suspend(muted = away);
   if (away && forced === undefined && mode !== 'race' && ++frames % 20) return; // in the background: idle, so the fanless Mac stays cool
   if (play?.hold) { last = now; UI.pad(pad(), 0); driveAudio(me, false, {}); return post.render(scene, cam); }
-  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1 - .65 * calm; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; UI.pad(pad(), dt);
+  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1 - .65 * calm; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; const g0 = pad(), menu = UI.screen; UI.pad(g0, dt); if (menu && g0) padWas = g0.buttons.map(q => q.value > .5); /* the press that closed the menu is not a press on the road */ T.show(mode === 'race' || mode === 'count');
   if (mode === 'menu' && !photo && (UI.screen === 'home' || UI.screen === 'garage')) { indoors(dt); musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { hall: garage.lit.x }); }
   if (inside) { inside = false; garage.leave(); grade(); resetReflect(); scene.add(me.vis.g); }
   if (photo) { orbitA += (K1('ArrowRight') - K1('ArrowLeft')) * dt * 1.3; photo.p = clamp(photo.p + (K1('ArrowUp') - K1('ArrowDown')) * dt, -.05, 1.2); const g = me.vis.g.position, r = photo.r, c = Math.cos(photo.p); cam.up.set(0, 1, 0); cam.position.set(g.x - Math.sin(orbitA) * r * c, g.y + .35 + Math.sin(photo.p) * r, g.z + Math.cos(orbitA) * r * c); cam.lookAt(g.x, g.y + .6, g.z); cam.fov = 40; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cockpit.g.visible = false; me.vis.body.visible = true; for (const w of me.vis.wheels) w.hub.visible = true; post.U.sp.value = 0; post.U.sun.value.z = 0; world.update(clock, cam.position, me.s, 0); return post.render(scene, cam); }
