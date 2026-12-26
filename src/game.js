@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makePost } from './post.js';
-import { CARS, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, follow, buildPath, stand, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, vs } from './sim.js';
-import { buildWorld, MOODS, STORM, stormy, MIRROR } from './world.js';
+import { CARS, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, follow, buildPath, stand, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, sight, vs } from './sim.js';
+import { buildWorld, MOODS, STORM, stormy, MIRROR, needs } from './world.js';
+import { PHONE, WEB, missed, net, still as view1 } from './assets.js';
 import { PASS } from './grass.js';
 import * as K from './career.js';
 import { field, driveRival } from './rivals.js';
@@ -12,7 +13,7 @@ import { menus } from './menu.js';
 import { makeHud } from './hud.js';
 import { makeGarage } from './garage.js';
 import { shade, fineSun, glare, BLINK } from './shade.js';
-import { smoke, smokeU, puff, clearSmoke } from './smoke.js';
+import { smoke, smokeU, puff, clearSmoke, film as puffT } from './smoke.js';
 import { still, put } from './rewind.js';
 import { makeCar, makeCockpit, parked, SHELL_LEN, carMats, carSun, carDisc, carRain, reflect, resetReflect } from './cars.js';
 import { holder } from './pads.js';
@@ -70,12 +71,19 @@ const panel = makeHud({ $, set }), goal = { textContent: '' }; let feedT = 0;
 const feed = (t, s = 3) => { if (feedT > 1.4) return; panel.feed(t, s); feedT = s; }; // one quiet line about the rivals
 const say = (t, sub = '', s = 1.6) => panel.say(t, sub, s, /^(WRECKED|CHAIN LOST)$/.test(t));
 
+// ---- roads are fetched when they are wanted ----
+let blank = false; const pictures = (i, m) => [...needs(STAGES[i], m), puffT], mine = new Set(), shown = (i = stI, m = moodI) => pictures(i, m).every(q => q.here), rest = ms => new Promise(ok => setTimeout(ok, ms));
+async function fetchRoad(i, mood) { // keeps asking until everything is here
+  const q = pictures(i, mood); for (;;) try { await Promise.all(q.map(t => (mine.add(t), t.fetch()))); $('pct').classList.remove('lost'); return; } catch (e) { console.warn(e); $('pct').classList.add('lost'); await rest(2500); }
+}
+function layRoad(i, mood) { loadStage(i, mood); const q = new Set(pictures(i, mood)); for (const t of mine) if (!q.has(t)) { t.drop(); mine.delete(t); } if (blank && shown()) { blank = false; skylight(STAGES[i]); } } // built, the last road's pictures let go
+net.told.add((got, want) => { $('pct').textContent = want > got ? `${Math.floor(got / 1e6)} of ${Math.ceil(want / 1e6)} MB` : ''; });
 let loaded = '', envRT; function loadStage(i, mood = 0) {
   const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; road = `${i}.${mood}.`; const st = STAGES[i];
-  budget = { pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6; ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
+  budget = (PHONE ? .45 : 1) * ({ pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6); ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
   path = buildPath(st); world = buildWorld(st, path, oneWay(), mood, parked); scene.add(world.root); post.tv = world.tv; const T = world.T; post.recall = T.wet > .3 && !T.snow || T.mirror > .5 || T.shaft > 0 || !!world.river; if (T.rain) { budget *= .86; ratio = cap(); resize(); } // drops, spray and mirrors cost more
-  scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
-  const now = world; skylight(st); world.far?.then(() => { if (world === now) skylight(st); }); // once more when the mountains are in
+  scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = PHONE ? 1024 : st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
+  blank = !shown(); const now = world; skylight(st); world.far?.then(() => { if (world === now) skylight(st); }); // once more when the mountains are in
   head.intensity = T.night ? 420 : 0; grade();
   sp.fill(0); sg.attributes.position.needsUpdate = true;
 }
@@ -88,6 +96,8 @@ function grade() { // how the camera sees this road
   const T = world.T, U = post.U; U.lens.value.y = 0; carDisc.value = T.sunI >= 2 ? 1 : T.night && !T.rain ? .15 : .02; carMats.lamp.emissiveIntensity = T.night ? 5 : .9; U.bloom.value = T.night ? .16 : .07; U.rays.value = T.rays; U.tint.value.set(...(T.tint || [1, 1, 1])); U.leaf.value = T.snow || T.night || world.mesa ? 0 : .16; U.film.value.set(...(T.snow ? [.45, .45, 1.12, 0] : T.night ? [.65, .45, 1.12, .1] : T.sunI < 2 ? [.55, .35, 1.12, .2] : world.mesa ? [.7, .45, 1, .1] : [.8, .5, 1.1, .2])); /* film: colour kept in bright light, contrast, colour, lift for weak colours */
 }
 // Everything on the road is drawn once, seen or not, while the loading screen is still up: no shape or shader is met for the first time in the middle of a race.
+// Shaders are compiled side by side, off the main thread, while the loading page is up. Windows is slow at this, and a frame that needs one waits for it.
+let busy = false; async function compile() { busy = true; try { if (inside) leaveGarage(); R.setRenderTarget(post.rt); const all = R.compileAsync(scene, cam); R.setRenderTarget(null); await Promise.race([all, rest(30000)]); } catch (e) { console.warn(e); } finally { R.setRenderTarget(null); busy = false; } }
 let warm = ''; function warmUp() { const k = loaded + '|' + carI; if (k === warm) return; warm = k; const back = []; scene.traverse(o => { if (!o.isLight && o !== scene) { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); post.render(scene, cam); for (const [o, v, c] of back) { o.visible = v; o.frustumCulled = c; } }
 function drop(e) { e.vis.g.removeFromParent(); e.vis.dispose(); }
 function add(e, type, color, light, finish) { e.vis = makeCar(type, color, light, finish); e.L = e.vis.L; e.W = e.vis.W ?? (type === 'truck' ? 2.4 : 1.9); e.type = type; scene.add(e.vis.g); all.push(e); return e; }
@@ -144,14 +154,14 @@ function readInput(dt) {
     const b = i => g.buttons[i]?.value || 0, ax = g.axes[0]; if (Math.abs(ax) > .1) st = Math.sign(ax) * ((Math.abs(ax) - .1) / .9) ** 1.5; const foot = x => clamp((x - .04) / .92, 0, 1) ** 1.3; /* fine control early in the travel */ thr = Math.max(thr, foot(b(7))); brk = Math.max(brk, foot(b(6))); hand ||= b(0); nx ||= b(2); look ||= b(1);
     if (mode === 'count' && b(7) > .5 && !padWas[7]) press = count; [[3, 'KeyC'], [5, 'KeyE'], [4, 'KeyQ'], [10, 'KeyH'], [8, 'KeyR'], [14, 'KeyZ']].forEach(([i, k]) => { if (b(i) > .5 && !padWas[i]) act(k); }); if (b(9) > .5 && !padWas[9]) pause(); if (g.buttons.some(q => q.value > .5)) { padOn = true; T.use(false); } padWas = g.buttons.map(q => q.value > .5);
   }
-  const h = T.v; st ||= h.steer; thr = Math.max(thr, h.thr); brk = Math.max(brk, h.brk); hand ||= h.hand; nx ||= h.nos;
+  const h = T.v; st ||= T.steer; thr = Math.max(thr, h.thr); brk = Math.max(brk, h.brk); hand ||= h.hand; nx ||= h.nos;
   steerTo(me, st, dt); const go = nx && nos > .01 && !me.crash && mode === 'race'; if (go && !burn) sfx.whoosh(); burn = go ? Math.min(1, burn + dt * 6) : Math.max(0, burn - dt * 4); nos = clamp(nos + (go ? -.24 / (1 + (me.spec.nitro || 0) * .15) : .018 + tow * .05) * dt, 0, 1); me.boost = 1 + burn * (.95 + (me.spec.nitro || 0) * .1) + tow * .2 + (launch > 0 ? .5 : 0); if (go) thr = 1;
   const i = { thr, brk, hand }; if (opt.assist) return opt.brake ? brakeHelp(me, i, path) : i; return assist(me, i, path, dt, !!opt.brake);
 }
 
 // ---- race ----
 function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; loadStage(rule.st, rule.mood); (store.fit ||= {})[fit()] = Math.min(1, (store.fit[fit()] ?? .76) * 1.03); save(); /* each race tries a little more again */ mode = 'count'; frames = late = 0; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
-function drive1(ev) { rule = ev || quick(); if (ev?.type === 'cup') { if (career.cup?.id !== ev.id) career.cup = K.cupStart(ev); const [st, mood] = K.EVENTS.find(e => e.id === ev.id).rounds[career.cup.round]; rule = { ...ev, st, mood }; } $('load').innerHTML = UI.plate(rule); $('load').style.opacity = 1; setTimeout(() => { start(); count = 4.1; if (ev?.goal && !career.goals[ev.id]) { feed('Bonus: ' + K.goalText(ev).toLowerCase(), 4); } let n = 4; const lift = () => n-- ? requestAnimationFrame(lift) : $('load').style.opacity = 0; lift(); /* first frames compile and upload behind the curtain */ }, 80); }
+function drive1(ev) { rule = ev || quick(); if (ev?.type === 'cup') { if (career.cup?.id !== ev.id) career.cup = K.cupStart(ev); const [st, mood] = K.EVENTS.find(e => e.id === ev.id).rounds[career.cup.round]; rule = { ...ev, st, mood }; } $('load').innerHTML = UI.plate(rule); $('load').style.opacity = 1; fetchRoad(rule.st, rule.mood).then(() => rest(80)).then(async () => { layRoad(rule.st, rule.mood); start(); count = 4.1; await compile(); if (ev?.goal && !career.goals[ev.id]) { feed('Bonus: ' + K.goalText(ev).toLowerCase(), 4); } let n = 4; const lift = () => n-- ? requestAnimationFrame(lift) : $('load').style.opacity = 0; lift(); /* first frames compile and upload behind the curtain */ }); }
 function toMenu(scr) { mode = 'menu'; photo = null; show('hud', 0); rule = { ...quick(), type: 'race' }; setup(); UI.show(typeof scr === 'string' ? scr : 'home'); }
 let was; function pause() { if (mode === 'race' || mode === 'count') { was = mode; mode = 'pause'; UI.show('pause'); } else if (mode === 'pause') { if (photo) return snapEnd(); mode = was; UI.show(null); document.activeElement?.blur(); } }
 function snap() { photo = { p: .22, r: 6.2 }; orbitA = camH + .7; UI.show('photo'); show('hud', 0); }
@@ -293,12 +303,13 @@ function camera(dt) {
   if (finC && endCam < 2.1 && !play) { cam.position.copy(finC); cam.lookAt(g.position.x, g.position.y + .6, g.position.z); fov = clamp(800 / cam.position.distanceTo(g.position), 15, 50); }
   else if (orbit) { const a = mode === 'menu' ? h + 2.62 + orbitA + Math.sin(clock * .13) * .55 : h + .6 + endCam * .22, r = mode === 'menu' ? 6.9 : 7.5; cam.position.set(g.position.x + Math.sin(a) * -r, 0, g.position.z + Math.cos(a) * r); sample(path, me.s, me.d, Q); cam.position.y = Math.max(g.position.y + (mode === 'menu' ? 1.25 : 1.9), .6); tmp.set(Math.cos(a), 0, Math.sin(a)); cam.lookAt(g.position.x - tmp.x * (mode === 'menu' ? .75 : 0), g.position.y + (mode === 'menu' ? .42 : .7), g.position.z - tmp.z * (mode === 'menu' ? .75 : 0)); fov = 46; }
   else if (first) { cam.position.set(...me.vis.shell.eye).applyMatrix4(g.matrixWorld); cam.quaternion.copy(g.quaternion); cam.rotateY(-clamp(me.steer * .035 - me.slip * .5, -.35, .35)); cam.rotateX(-.035 + bob[2] * .5); cam.rotateZ(bob[0] * .4); cam.position.y += bob[4] * .5; fov = 66; }
-  else if (view === 2 && !me.crash && !look && !intro) { cam.position.set(0, .82, -me.L / 2 + .3).applyMatrix4(g.matrixWorld); cam.quaternion.copy(g.quaternion); cam.rotateX(bob[2] * .8); cam.rotateZ(bob[0] * .8); cam.position.y += bob[4]; fov = 70; }
+  else if (view === 2 && !me.crash && !look && !intro) { cam.position.set(0, 1.24, -me.L / 2 + .95) /* above the bonnet, clear of rally lamps */.applyMatrix4(g.matrixWorld); cam.quaternion.copy(g.quaternion); cam.rotateX(bob[2] * .8); cam.rotateZ(bob[0] * .8); cam.position.y += bob[4]; fov = 70; }
   else {
-    const want = h + lerp(me.phi, me.psi, me.drift ? .1 : .35); camH += (want - camH) * Math.min(1, dt * 7); const a = look ? want + Math.PI : camH - intro * 2.5, r = 5.45 + camR.x + intro * 2.2;
-    const sl = look ? -Q.slope : Q.slope, high = Math.max(0, me.y - Q.y), lag = ease(camA, high, 5, dt) - high; /* over a crest the car lifts away from the camera, which follows a beat later */ cam.position.set(g.position.x - Math.sin(a) * r, g.position.y + lag * .8 + 1.62 - intro * .7 - sl * r * .75 * (1 - intro), g.position.z + Math.cos(a) * r);
+    // high enough to look over the roof and past most crests
+    const want = h + lerp(me.phi, me.psi, me.drift ? .1 : .35); camH += (want - camH) * Math.min(1, dt * 7); const a = look ? want + Math.PI : camH - intro * 2.5, r = 6.1 + camR.x + intro * 1.6;
+    const sl = look ? -Q.slope : Q.slope, high = Math.max(0, me.y - Q.y), lag = ease(camA, high, 5, dt) - high; /* over a crest the car lifts away from the camera, which follows a beat later */ cam.position.set(g.position.x - Math.sin(a) * r, g.position.y + lag * .8 + 3 - intro * 2.1 - sl * r * .75 * (1 - intro), g.position.z + Math.cos(a) * r);
     const dd = me.d - Math.sin(a - h) * r; const rail = (path.wall || WALL) - .5; if (Math.abs(dd) > rail) { const ex = dd - Math.sign(dd) * rail; cam.position.x -= Math.cos(h) * ex; cam.position.z -= Math.sin(h) * ex; }
-    cam.lookAt(g.position.x + Math.sin(a) * 6, g.position.y + lag * .5 + .95 + sl * 6, g.position.z - Math.cos(a) * 6); cam.rotateZ(-me.yaw * .05); cam.rotateX(clamp(me.wt, -16, 0) * .0007); /* nods under braking, never with the throttle */ fov = 58;
+    cam.lookAt(g.position.x + Math.sin(a) * 6, g.position.y + lag * .5 + 1.05 + sl * 6, g.position.z - Math.cos(a) * 6); cam.rotateZ(-me.yaw * .05); cam.rotateX(clamp(me.wt, -16, 0) * .0007); /* nods under braking, never with the throttle */ fov = 58;
   }
   shake = Math.max(0, shake - dt * 2.2); const q = set.shake / 10 * shake * .16 + (orbit ? 0 : set.shake / 10 * (v / 95) ** 3 * .012 + (me.off && !me.air ? v * .0009 : 0)); cam.position.y += (Math.random() - .5) * q; cam.rotateZ((Math.random() - .5) * q * .3);
   fov += orbit ? 0 : (v / 90) ** 1.6 * 17 + burn * 8; cam.fov = ease(camF, fov, 5, dt); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -336,13 +347,19 @@ function direct(dt, real) {
   const D = cam.position.distanceTo(me.vis.g.position), rate = c.cut || !(dt > 0) ? 0 : (D - play.D) / dt; play.D = D; play.on = c.inside || c.mount && who === me; play.cv = c.cut || !(dt > 0) ? 0 : (c.s - was) / dt; play.hear = play.on ? 1 : Math.min(1, 1.5 / (1 + (D / 13) ** 1.6)); play.pitch = lerp(.6, 1, c.slow) * (play.on ? 1 : clamp(343 / (343 + rate), .72, 1.4));
   UI.tv(play.t - reel.t[0], play.dir.end - reel.t[0], who, `${speed(who.v)} ${unit()}`, real);
 }
+// A slower car in your lane that a crest hides: a sign stands where it will come into view, in every view.
+const overE = $('over'), overT = overE.querySelector('span'), hid = {}; function ahead() {
+  let o = null, gap = 0, top = 0; if (mode === 'race' && !me.crash && !play && me.v > 20) for (const e of all) { if (e === me || e.dead || e.out || e.ghost) continue; const g = e.s - me.s, close = me.v - vs(e); if (g < 25 || g > 320 || close < 6 || g / close > 4.5 || Math.abs(e.d - me.d) > 2.7 || o && g > gap) continue; const q = sight(path, me.s, g); if (q.need > cam.position.y - at(path.y, me.s)) { o = e; gap = g; top = q.top; } }
+  if (o) { sample(path, me.s + top, o.d, hid); tmp.set(hid.x, hid.y + 1.2, hid.z).project(cam); if (tmp.z > 1 || Math.abs(tmp.x) > .95) o = null; else { overE.style.transform = `translate(${((tmp.x * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - tmp.y * .5) * innerHeight).toFixed(1)}px)`; const t = `${Math.round(gap / 10) * 10} m`; if (overT.textContent !== t) overT.textContent = t; } }
+  overE.classList.toggle('on', !!o);
+}
 let boardAt = 0; function hud() {
   const racers = [...rivals.filter(r => !r.out), me].sort((a, b) => b.s - a.s), i = racers.indexOf(me), o = racers[i ? i - 1 : 1], hot = mode === 'race' && !opt.brake && !me.crash && me.v > 20 && tooFast(me, path) > 3; let q = 0; if (hot) for (let s = 0; s < 160; s += 10) { const k = at(path.k, me.s + s); if (Math.abs(k) > Math.abs(q)) q = k; }
   panel.draw({ place: place6() + 1, of: racers.length, gap: o ? { name: o.name, m: Math.abs(o.s - me.s) | 0, ahead: i > 0 } : null, time, best: store[bestKey()], lap: path.lap ? Math.floor((me.s - path.line) / path.lap) + 1 : 0, laps: path.laps || 0, goal: goal.textContent, speed: speed(me.v), unit: unit(), gear: me.v < -.3 ? 'R' : me.gear, manual: !me.auto, rpm: me.rpm, nos, burn, shift: me.shift > 0, tow, bend: Math.sign(q), inside: cockpit.g.visible || !!(finC && endCam < 2.1), path, at, me, others: rivals });
   if (world.order && Math.abs(clock - boardAt) > 1.5) { boardAt = clock; const lap = clamp(Math.floor((me.s - path.line) / path.lap) + 1, 1, path.laps); world.order(racers.map((r, j) => [r === me ? 'YOU' : r.name.toUpperCase(), j ? '+' + ((racers[0].s - r.s) / Math.max(racers[0].v, 20)).toFixed(1) : 'LEADER', r === me]), `LAP ${lap}/${path.laps}`); }
 }
 // ---- the garage: the home and garage screens ----
-const garage = await makeGarage(R), camG = { x: .75, v: 0 }; let inside = false;
+const garage = await makeGarage(R), camG = { x: .75, v: 0 }; let inside = false; const leaveGarage = () => { inside = false; garage.leave(); grade(); resetReflect(); scene.add(me.vis.g); };
 function indoors(dt) {
   const v = me.vis, g = v.g, U = post.U; if (!inside) { inside = true; garage.enter(); resetReflect(); carMats.lamp.emissiveIntensity = 2.6; carSun.value = carDisc.value = 1; carRain.value.x = 0; }
   if (g.parent !== garage.scene) { // a car just driven in: parked straight, front wheels turned to the camera
@@ -367,9 +384,10 @@ function frame(now, forced, skip) {
   if (muted !== away) audio.suspend(muted = away);
   if (away && forced === undefined && mode !== 'race' && ++frames % 20) return; // in the background: idle, so the fanless Mac stays cool
   if (play?.hold) { last = now; UI.pad(pad(), 0); driveAudio(me, false, {}); return post.render(scene, cam); }
-  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1 - .65 * calm; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; const g0 = pad(), menu = UI.screen; UI.pad(g0, dt); if (menu && g0) padWas = g0.buttons.map(q => q.value > .5); /* the press that closed the menu is not a press on the road */ T.show(mode === 'race' || mode === 'count');
-  if (mode === 'menu' && !photo && (UI.screen === 'home' || UI.screen === 'garage')) { indoors(dt); musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { hall: garage.lit.x }); }
-  if (inside) { inside = false; garage.leave(); grade(); resetReflect(); scene.add(me.vis.g); }
+  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1 - .65 * calm; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; const g0 = pad(), menu = UI.screen; UI.pad(g0, dt); if (menu && g0) padWas = g0.buttons.map(q => q.value > .5); /* the press that closed the menu is not a press on the road */ T.show(mode === 'race' || mode === 'count', nos);
+  const roads = mode === 'menu' && UI.screen === 'quick'; lookAt(roads ? stI : -1, moodI); if (roads) { const q = moods(stI)[moodI]; musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { rain: q.snow ? 0 : q.rain ?? 0 }); }
+  if (mode === 'menu' && !photo) { indoors(dt); musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { hall: garage.lit.x }); }
+  if (inside) leaveGarage();
   if (photo) { orbitA += (K1('ArrowRight') - K1('ArrowLeft')) * dt * 1.3; photo.p = clamp(photo.p + (K1('ArrowUp') - K1('ArrowDown')) * dt, -.05, 1.2); const g = me.vis.g.position, r = photo.r, c = Math.cos(photo.p); cam.up.set(0, 1, 0); cam.position.set(g.x - Math.sin(orbitA) * r * c, g.y + .35 + Math.sin(photo.p) * r, g.z + Math.cos(orbitA) * r * c); cam.lookAt(g.x, g.y + .6, g.z); cam.fov = 40; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cockpit.g.visible = false; me.vis.body.visible = true; for (const w of me.vis.wheels) w.hub.visible = true; post.U.sp.value = 0; post.U.sun.value.z = 0; world.update(clock, cam.position, me.s, 0); return post.render(scene, cam); }
   if (mode !== 'pause') {
     clock += dt; calm = Math.max(0, calm - dt / slo / .8); if (play) played(dt); else if (rew) unwind(dt); else if (mode !== 'menu') { const n = Math.max(1, Math.round(dt / HZ)); for (let i = 0; i < n; i++) step(dt / n); if (mode === 'race') tally(dt); events(); if (mode === 'race') keep(); /* whole steps every frame: a fixed step would beat against 60 Hz and judder */ if (mode === 'race' || mode === 'end' && endCam < 3.4) { me.burn = burn; reel.now = (reel.now || 0) + dt; film(reel, reel.now, reel.cars ||= all.filter(e => !e.ghost), path, dmg); } }
@@ -380,7 +398,7 @@ function frame(now, forced, skip) {
     head.position.set(0, .62, -me.L / 2 - .15).applyMatrix4(g.matrixWorld); head.target.position.set(0, -.6, -30).applyMatrix4(g.matrixWorld);
     { const wet = T.rain && !T.snow; carRain.value.set(wet && mode !== 'menu' ? 1 - tunnelMix * .5 : 0, clock); const muck = (T.snow ? .5 : wet ? .55 : STAGES[stI].id === 'mesa' ? .8 : STAGES[stI].id === 'city' ? .3 : .45), soil = T.snow ? 0x9a9c9e : STAGES[stI].id === 'mesa' ? 0xa06a48 : wet ? 0x5a5044 : 0x7a6a56; for (const e of [me, ...rivals]) e.vis.dirt(mode === 'menu' ? 0 : muck * clamp(e.s / path.finish, 0, 1) ** .6, soil); for (const e of rivals) e.vis.damage((e.dent || 0) * (play ? play.t / play.dir.end : 1)); } // the further, the dirtier; and every knock leaves its mark
     PASS.value.set(g.position.x, g.position.z, 0, clamp(Math.abs(me.v) / 60, 0, 1.2)); world.update(clock, cam.position, play ? play.s : me.s, dt, play?.back); carSun.value += (world.sunAt(me.s, g.position.x, g.position.z) - carSun.value) * Math.min(1, dt * 7 || 1); R.toneMappingExposure = T.exposure * (1 + Math.max(tunnelMix * .7, (1 - carSun.value) * .5)); { const u = smokeU, g = me.vis.g, S = me.vis.shell; u.now.value += dt; u.sun.value.copy(world.sun); u.sunC.value.copy(sunL.color).multiplyScalar(sunL.intensity * .23 * (1 - tunnelMix)); u.amb.value.copy(hemi.color).multiplyScalar(hemi.intensity * (T.night ? .5 : .3)); u.lampP.value = me.vis.lamps.P.value; u.lampC.value = me.vis.lamps.C.value; tmp.set(0, .7, S.tail).applyMatrix4(g.matrixWorld); u.tail.value.set(tmp.x, tmp.y, tmp.z, 0); const lit = T.night ? 1 : .3; u.tailC.value.setRGB(burn * .12 * lit, burn * .4 * lit, burn * 2 * lit); }
-    if (mode !== 'menu' && !play && (frames & 1 || forced)) hud(); if (cockpit.g.visible) { cockpit.wheel.rotation.z = -me.steer * 1.5; cockpit.update(me, cam, world, set.kmh, path, rivals, STAGES[stI].name, frames); if (frames % 2 && !skip) { mirrorCam.position.copy(cam.position); mirrorCam.quaternion.copy(g.quaternion); mirrorCam.rotateY(Math.PI); mirrorCam.translateZ(-2.4); const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; const tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(mirrorRT); R.render(scene, mirrorCam); R.setRenderTarget(null); R.toneMapping = tm; R.shadowMap.autoUpdate = sh; } }
+    ahead(); if (mode !== 'menu' && !play && (frames & 1 || forced)) hud(); if (cockpit.g.visible) { cockpit.wheel.rotation.z = -me.steer * 1.5; cockpit.update(me, cam, world, set.kmh, path, rivals, STAGES[stI].name, frames); if (frames % 2 && !skip) { mirrorCam.position.copy(cam.position); mirrorCam.quaternion.copy(g.quaternion); mirrorCam.rotateY(Math.PI); mirrorCam.translateZ(-2.4); const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; const tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(mirrorRT); R.render(scene, mirrorCam); R.setRenderTarget(null); R.toneMapping = tm; R.shadowMap.autoUpdate = sh; } }
   }
   if (mode === 'pause') musicTick({ track: STAGES[stI].id, heat: 0 }); // muffled, and the engines stop: menu clicks stay audible
   driveAudio(me, mode === 'race' || mode === 'count' || mode === 'end', { tunnel: tunnelMix, echo: STAGES[stI].id === 'city' ? 1 : 0, rain: world.T.snow ? 0 : world.T.rain ?? 0, wet: world.T.wet, cab: view === 1 && !play && mode !== 'menu' && mode !== 'end' ? 1 : 0, wipe: clock, burn, hear: play?.hear, pitch: play?.pitch, others: play ? all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - play.s) < 130).map(o => ({ gap: o.s - play.s, dv: (play.cv - vs(o)) * Math.sign(o.s - play.s), side: tmp.subVectors(o.vis.g.position, cam.position).normalize().dot(tmp2.setFromMatrixColumn(cam.matrixWorld, 0)) * Math.hypot(o.s - play.s, 3.2) * .12, rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) : mode === 'menu' ? [] : all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - me.s) < 70).map(o => ({ gap: o.s - me.s, dv: (me.v - vs(o)) * Math.sign(o.s - me.s), side: Math.sign(o.d - me.d), rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) });
@@ -390,13 +408,15 @@ function frame(now, forced, skip) {
 }
 
 // ---- menu ----
-function setOpt(k, d = 1) { opt[k] = (opt[k] + d + OPTS[k][1].length) % OPTS[k][1].length; store.opt = opt; save(); reload(stI); }
-function reload(i, m = moodI) { rule = { ...quick(), st: i, mood: m, type: 'race' }; $('load').innerHTML = ''; $('load').style.opacity = 1; setTimeout(() => { loadStage(i, m); setup(); UI.draw(); $('load').style.opacity = 0; }, 60); }
+function setOpt(k, d = 1) { opt[k] = (opt[k] + d + OPTS[k][1].length) % OPTS[k][1].length; store.opt = opt; save(); rule = quick(); UI.draw(); }
+// In the menu a road is a photograph (models/views, taken in the game by tools/views.mjs). The real one, with its weather and shaders, takes seconds to build and is built when it is driven.
+const photoOf = $('still'); let seenRoad = ''; function lookAt(i, m) { const k = i < 0 ? '' : view1(i < 24 ? i % 12 : 24 + (i - 24) % ((STAGES.length - 24) / 2), m); if (k === seenRoad) return; seenRoad = k; if (!k) return void photoOf.replaceChildren(); const q = new Image(); q.onload = () => { if (seenRoad !== k) return; photoOf.append(q); setTimeout(() => { while (photoOf.firstChild !== q && q.parentNode) photoOf.firstChild.remove(); }, 350); }; q.onerror = () => { if (m) { q.onerror = null; q.src = view1(+k.match(/views\/(\d+)/)[1], 0); } }; q.src = k; }
 function pickCar(i, p) { carI = i; paint = p ?? store['paint' + i] ?? CARS[i].color; if (p !== undefined) store['paint' + i] = p; store.car = i; store.paint = paint; save(); setup(); UI.draw(); }
-function pickStage(i, m = 0) { store.st = i; store.mood = m; save(); reload(i, m); }
+function pickStage(i, m = 0) { store.st = stI = i; store.mood = moodI = m; save(); rule = quick(); UI.draw(); }
 const UI = menus({ $, store, save, career, set, volumes, opt, OPTS, COLORS, STAGES, CARS, K, fmt, moods, sfx, setOpt, pickCar, pickStage, drive: drive1, resume: pause, restart: () => rule.id ? drive1(rule) : drive1(), toMenu, snap, snapEnd, savePhoto, watch, unwatch, seek, follow: d => { play.dir.follow(d); seek(0); }, hold: () => { play.hold = !play.hold; }, get canWatch() { return reel.n > 60; }, resize: () => { ratio = cap(); resize(); }, get car() { return carI; }, get paint() { return paint; }, get stage() { return stI; }, get mood() { return moodI; }, get mode() { return mode; }, get rule() { return rule; }, get miles() { return (path.finish / (set.kmh ? 1000 : 1609)).toFixed(1) + (set.kmh ? ' km' : ' mi'); }, best: () => { rule = quick(); return store[bestKey()]; } });
 
-addEventListener('pointerdown', initAudio); if (!moods(stI)[moodI]) moodI = 0; rule = quick(); loadStage(stI, moodI); setup(); UI.show('home'); initAudio(); $('load').style.opacity = 0;
-R.setAnimationLoop(t => window.__hold || frame(t));
+addEventListener('pointerdown', initAudio); if (!moods(stI)[moodI]) moodI = 0; rule = quick(); layRoad(stI, moodI); setup(); UI.show('home'); initAudio(); $('load').style.opacity = 0;
+if (WEB) { const e = career.cup && K.EVENTS.find(q => q.id === career.cup.id) || K.nextEvent(career), [i, m] = e ? e.rounds?.[0] || [e.st, e.mood] : [stI, moodI]; fetchRoad(i, m); } // the next event's road comes while the menu is read
+R.setAnimationLoop(t => { if (window.__hold) return; if (busy) return musicTick({ track: 'menu', heat: 0 }); frame(t); });
 // Hook for automated play-tests.
-window.__g = { get play() { return play; }, get reel() { return reel; }, watch, unwatch, seek, garage, opt, career, store, UI, drive: drive1, finish, snap, get rule() { return rule; }, get score() { return score; }, get tow() { return tow; }, get ghost() { return ghost; }, get dmg() { return dmg; }, set count(v) { count = v; }, post, scene, storm, STORM, world: () => world, res(r) { ratio = r; resize(); }, get rivals() { return rivals; }, get nos() { return nos; }, get burn() { return burn; }, set nos(v) { nos = v; }, frame, start, toMenu, pickCar, loadStage, setup, keys, get me() { return me; }, get traffic() { return traffic; }, get mode() { return mode; }, get path() { return path; }, get ratio() { return ratio; }, info: () => R.info.render, mem: () => R.info.memory, set view(v) { view = v; } };
+window.__g = { STAGES, moods, cam, missed, needs, fetchRoad, layRoad, shown, PHONE, get play() { return play; }, get reel() { return reel; }, watch, unwatch, seek, garage, opt, career, store, UI, drive: drive1, finish, snap, get rule() { return rule; }, get score() { return score; }, get tow() { return tow; }, get ghost() { return ghost; }, get dmg() { return dmg; }, set count(v) { count = v; }, post, scene, storm, STORM, world: () => world, res(r) { ratio = r; resize(); }, get rivals() { return rivals; }, get nos() { return nos; }, get burn() { return burn; }, set nos(v) { nos = v; }, frame, start, toMenu, pickCar, loadStage, setup, keys, get me() { return me; }, get traffic() { return traffic; }, get mode() { return mode; }, get path() { return path; }, get ratio() { return ratio; }, info: () => R.info.render, mem: () => R.info.memory, set view(v) { view = v; } };

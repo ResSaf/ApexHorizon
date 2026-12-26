@@ -1,14 +1,14 @@
 // The underground garage. blender/garage.py modelled it and traced its light; here the tubes strike, the wet floor mirrors the room and the owner's other cars stand in their bays.
 // The car faces -z at the origin. x across, z along; the hall runs from z -22.2 (the ramp) to 14.8 (the lifts).
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { glb, image } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smooth } from './sim.js';
 import { ROOM, LAMPS, LAMP, makeCar } from './cars.js';
 import { shade } from './shade.js';
 
-const at = f => new URL('../models/' + f, import.meta.url).href, TL = new THREE.TextureLoader(), hash = i => { const x = Math.sin(i * 91.17 + 4.7) * 43758.5; return x - Math.floor(x); };
-const tex = (f, o = {}) => TL.loadAsync(at(f)).then(t => { t.anisotropy = 8; t.flipY = !o.uv; if (o.tile) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
+const hash = i => { const x = Math.sin(i * 91.17 + 4.7) * 43758.5; return x - Math.floor(x); };
+const tex = (f, o = {}) => image(f).then(i => { const t = new THREE.Texture(i); t.needsUpdate = true; t.anisotropy = 8; t.flipY = !o.uv; if (o.tile) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
 const KIND = { slab: 0, conc: 0, wall: 1, low: 1, orange: 1, white: 1, black: 1, red: 1, pvc: 1, blue: 1, galv: 2, steel: 2, floor: 5 }; // 0 raw concrete, 1 paint, 2 bare metal, 3 dull
 const GLOW = { neon: [2.6, .42, .05], dusk: [1, 1, 1], lamp: [9, 6.4, 3.9], street: [40, 22, 9], exit: [.012, .52, .17], exitw: [2.4, 2.7, 2.5] };
 const VERT = 'attribute vec3 tone; attribute float kind; varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vZ; void main(){ vP = (modelMatrix * vec4(position, 1.)).xyz; vN = normal; vC = tone; vK = kind; vU = uv; vec4 q = viewMatrix * vec4(vP, 1.); vZ = -q.z; gl_Position = projectionMatrix * q; }';
@@ -17,9 +17,9 @@ const LIGHT = `uniform sampler2D lamps, amb, conc; uniform vec3 lit; uniform flo
   vec3 air(vec3 c){ return mix(c, vec3(.05, .056, .06) * (lit.y + lit.z + .12), 1. - exp(-vZ * .011)); }`; // a little mist hangs under the lamps
 
 export async function makeGarage(R) {
-  const [glb, lamps, amb, art, conc, grit, wear] = await Promise.all([new GLTFLoader().loadAsync(at('garage.glb')), tex('garage_l.png', { uv: 1 }), tex('garage_a.png', { uv: 1 }), tex('garage_f.png', { tile: 1 }), tex('s_concrete.png', { tile: 1 }), tex('s_asphalt.png', { tile: 1 }), tex('s_wear.png', { tile: 1 })]);
+  const [room, lamps, amb, art, conc, grit, wear] = await Promise.all([glb('garage.glb'), tex('garage_l.png', { uv: 1 }), tex('garage_a.png', { uv: 1 }), tex('garage_f.png', { tile: 1 }), tex('s_concrete.png', { tile: 1 }), tex('s_asphalt.png', { tile: 1 }), tex('s_wear.png', { tile: 1 })]);
   const scene = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(R), part = { hall: [], floor: [], glow: [], tubes: [] }; scene.background = new THREE.Color(0, 0, 0); scene.environmentIntensity = 1.45; /* the cars get a little more light than the walls, as a photographer would give them */
-  glb.scene.updateMatrixWorld(true); glb.scene.traverse(o => {
+  room.scene.updateMatrixWorld(true); room.scene.traverse(o => {
     if (!o.isMesh) return; const n = o.material.name.replace('*', ''), g = o.geometry.clone().applyMatrix4(o.matrixWorld), N = g.attributes.position.count, root = o.name.startsWith('tubes') || o.parent.name === 'tubes' ? 'tubes' : o.name.startsWith('glow') || o.parent.name === 'glow' ? 'glow' : n === 'floor' ? 'floor' : 'hall', c = root === 'glow' ? new THREE.Color(...GLOW[n]) : o.material.color;
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(N * 2), 2));
     g.setAttribute('tone', new THREE.BufferAttribute(new Float32Array(N * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3)); g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(N).fill(root === 'glow' ? +(n === 'neon') + 2 * (n === 'dusk') : KIND[n] ?? 3), 1)); part[root].push(g);

@@ -12,6 +12,7 @@ const logs = mac ? join(app.getPath('home'), 'Library/Logs/Apex Horizon') : join
 app.whenReady().then(() => {
   Menu.setApplicationMenu(!mac ? null : Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }]));
   const w = new BrowserWindow({ fullscreen: true, backgroundColor: '#0b0d12', title: 'Apex Horizon', webPreferences: { backgroundThrottling: false, preload: fileURLToPath(new URL('preload.cjs', import.meta.url)) } });
+  w.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://github.com/ResSaf/')) shell.openExternal(url); return { action: 'deny' }; });
   updates(w);
   if (!mac) w.webContents.on('before-input-event', (e, k) => { // no menu bar on Windows, so its full screen keys live here
     if (k.type === 'keyDown' && !k.isAutoRepeat && (k.key === 'F11' || k.alt && k.key === 'Enter')) { e.preventDefault(); w.setFullScreen(!w.isFullScreen()); }

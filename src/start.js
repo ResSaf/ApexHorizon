@@ -7,4 +7,7 @@ if (!/Mac/.test(navigator.platform)) {
   add('Avenir Next', 'nunito-sans', [400, 500, 600, 700, 800]);
   await Promise.all(all.map(f => f.load().then(f => document.fonts.add(f), () => {}))); // a missing font must not stop the game
 }
-await import('./game.js');
+const halt = (say, again) => { const d = document.getElementById('stop'); d.innerHTML = `<p>${say}</p>${again ? '<button>Start again</button>' : ''}`; d.style.display = 'grid'; d.querySelector('button')?.addEventListener('click', () => location.reload()); };
+document.getElementById('c').addEventListener('webglcontextlost', () => halt('The graphics ran out of memory. What you have won is saved.', true)); // mostly old phones, or a browser with many tabs open
+const { DRAWS } = await import('./assets.js');
+if (DRAWS) await import('./game.js'); else halt('This browser cannot draw the game. Try a newer browser, or turn on hardware acceleration in its settings.');

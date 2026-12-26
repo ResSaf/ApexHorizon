@@ -1,7 +1,7 @@
 {
   "name": "apex-horizon",
   "productName": "Apex Horizon",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "An open-road arcade racing game for Windows and Mac, based on LIBRACE by itsmesherry",
   "author": "Reza Saffari, based on work by itsmesherry",
   "license": "GPL-3.0-only AND CC-BY-NC-4.0",
@@ -15,7 +15,7 @@
     "start": "electron .",
     "models": "printf '%s\\n' halcyon solenne ibex corvid aurelian sedan hatch van truck bus cockpit | xargs -P2 -n1 /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/cars.py -- models && /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/nature.py -- models && /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/facades.py -- models",
     "test": "node test.js && node test/ghost.test.js && node test/replay.test.js && node test/rewind.test.js && node test/rivals.test.js && node test/update.test.js && node test/pads.test.js",
-    "build": "electron-packager . \"Apex Horizon\" --platform=darwin --overwrite --out=dist --icon=icon.icns --app-category-type=public.app-category.racing-games --extend-info=info.plist --ignore='^/(?!(src|models|node_modules|index.html|main.js|update.js|preload.cjs|package.json|LICENSE|CREDITS.md)(/|$))' && codesign --force --deep -s - dist/Apex\\ Horizon-darwin-*/Apex\\ Horizon.app",
+    "build": "electron-packager . \"Apex Horizon\" --platform=darwin --overwrite --out=dist --icon=icon.icns --app-category-type=public.app-category.racing-games --extend-info=info.plist --ignore='^/models/phone' --ignore='^/(?!(src|models|node_modules|index.html|main.js|update.js|preload.cjs|package.json|LICENSE|CREDITS.md)(/|$))' && codesign --force --deep -s - dist/Apex\\ Horizon-darwin-*/Apex\\ Horizon.app",
     "install-app": "npm run -s build && rm -rf \"/Applications/Apex Horizon.app\" && ditto dist/Apex\\ Horizon-darwin-*/Apex\\ Horizon.app \"/Applications/Apex Horizon.app\"",
     "build-windows": "electron-builder --win --x64 --config win/builder.json --publish never && rm -f dist/win-unpacked/resources/app-update.yml && makensis -V2 win/installer.nsi"
   },
