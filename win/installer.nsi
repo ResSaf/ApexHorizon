@@ -6,7 +6,7 @@ Name "${NAME}"
 OutFile "..\dist\Apex-Horizon-Windows-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Apex Horizon"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor lzma
 SetCompressorDictSize 32
 Icon "icon.ico"
 UninstallIcon "icon.ico"
@@ -26,6 +26,22 @@ Function .onInit
 FunctionEnd
 Section
   SetOutPath "$INSTDIR"
+  StrCpy $1 0
+  wait: ; an update is started by the game itself: give it half a minute to close
+  IfFileExists "$INSTDIR\Apex Horizon.exe" 0 closed
+  ClearErrors
+  FileOpen $0 "$INSTDIR\Apex Horizon.exe" a
+  ${If} ${Errors}
+    IntOp $1 $1 + 1
+    ${If} $1 > 60
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Close Apex Horizon, then press Retry." /SD IDCANCEL IDRETRY wait
+      Abort
+    ${EndIf}
+    Sleep 500
+    Goto wait
+  ${EndIf}
+  FileClose $0
+  closed:
   ClearErrors
   File /r "..\dist\win-unpacked\*.*"
   ${If} ${Errors}

@@ -14,7 +14,7 @@ A screenshot helps. For a crash or a glitch that is hard to describe, start the 
 
 ## Set it up
 
-You need a Mac and [Node.js](https://nodejs.org) 22 or newer.
+You need Windows or a Mac, and [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
 npm install
@@ -59,6 +59,8 @@ Your work stays yours. By sending it, you agree to share it under the [project's
 | `src/ghost.js`, `src/rewind.js` | Your best run on tape, and running the last seconds backwards |
 | `src/replay.js` | The race on tape, and the director who films it |
 | `src/audio.js` | Engines, tyres and music |
+| `main.js`, `preload.cjs`, `update.js` | The window, and finding and fetching new versions |
+| `win/`, `.github/workflows/release.yml` | The Windows installer, and publishing a version |
 | `src/menu.js`, `src/hud.js` | Menus and the race display |
 | `test.js`, `test/` | The simulated races |
 

@@ -1,0 +1,50 @@
+# Publishes the version in package.json: Actions > release > Run workflow. Installed games find it within a quarter of an hour of showing their start menu.
+# 1. builds the Windows installer  2. installs, starts and updates it on a real Windows  3. only then publishes it
+name: release
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - id: v
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v=$(node -p "require('./package.json').version"); echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" > /dev/null 2>&1; then echo "::error::Version $v is already out. Raise the version in package.json first."; exit 1; fi
+      - run: npm ci --ignore-scripts && npm test
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends nsis
+      - run: npm run build-windows && node win/latest.js
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: 'dist/release/*', compression-level: 0, retention-days: 3 }
+  try:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: win, sparse-checkout-cone-mode: false }
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: got }
+      - shell: pwsh
+        run: ./win/try.ps1 got ${{ needs.build.outputs.version }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: windows-picture, path: '*.png', if-no-files-found: ignore, retention-days: 14 }
+  publish:
+    needs: [build, try]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: got }
+      - env: { GH_TOKEN: '${{ github.token }}', V: '${{ needs.build.outputs.version }}' }
+        run: |
+          printf '%s\n' "**Windows 10 or 11, 64-bit:** download \`Apex-Horizon-Windows-Setup.exe\` below and open it. Windows warns that it does not know the publisher: choose *More info*, then *Run anyway*. After that the game finds new versions by itself." "" "Apex Horizon is based on [LIBRACE](https://github.com/itsmesherry/librace) by itsmesherry. Code: GPL-3.0. Art: CC BY-NC 4.0, not for commercial use. The source of this version is attached below." > notes.md
+          gh release create "v$V" got/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Apex Horizon $V" --notes-file notes.md --latest

@@ -1,7 +1,9 @@
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, net, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { HOME, updater } from './update.js';
 const mac = process.platform === 'darwin';
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!mac) app.commandLine.appendSwitch('force_high_performance_gpu'); // a laptop with two graphics chips must use the fast one
@@ -9,7 +11,8 @@ const debug = process.argv.includes('--recorder');
 const logs = mac ? join(app.getPath('home'), 'Library/Logs/Apex Horizon') : join(app.getPath('userData'), 'recordings');
 app.whenReady().then(() => {
   Menu.setApplicationMenu(!mac ? null : Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }]));
-  const w = new BrowserWindow({ fullscreen: true, backgroundColor: '#0b0d12', title: 'Apex Horizon', webPreferences: { backgroundThrottling: false } });
+  const w = new BrowserWindow({ fullscreen: true, backgroundColor: '#0b0d12', title: 'Apex Horizon', webPreferences: { backgroundThrottling: false, preload: fileURLToPath(new URL('preload.cjs', import.meta.url)) } });
+  updates(w);
   if (!mac) w.webContents.on('before-input-event', (e, k) => { // no menu bar on Windows, so its full screen keys live here
     if (k.type === 'keyDown' && !k.isAutoRepeat && (k.key === 'F11' || k.alt && k.key === 'Enter')) { e.preventDefault(); w.setFullScreen(!w.isFullScreen()); }
   });
@@ -25,4 +28,13 @@ app.whenReady().then(() => {
   }
   w.loadFile(fileURLToPath(new URL('index.html', import.meta.url)), debug ? { query: { debug: '1' } } : {});
 });
+// A new version: Windows fetches the installer and lets it replace the game and start it again; a Mac is shown the download page, since only a signed app may replace itself.
+function updates(w) {
+  const news = updater({ version: app.getVersion(), dir: join(app.getPath('temp'), 'apex-horizon-update'), fetch: (...a) => net.fetch(...a) }), self = process.platform === 'win32'; let file = null;
+  ipcMain.on('version', e => { e.returnValue = app.getVersion(); });
+  ipcMain.handle('update:check', async () => { const q = app.isPackaged ? await news.check() : null; return q && { ...q, self }; });
+  ipcMain.handle('update:download', async () => { if (!self) { await shell.openExternal(HOME + '/latest'); return false; } file = await news.download(p => { if (!w.isDestroyed()) w.webContents.send('update:part', p); }).catch(() => null); return !!file; });
+  ipcMain.handle('update:install', () => { if (!file) return false; const run = spawn(file, [], { detached: true, stdio: 'ignore' }); return new Promise(ok => { run.on('error', () => ok(false)); run.on('spawn', () => { run.unref(); ok(true); app.quit(); }); }); });
+  setTimeout(() => { if (!news.busy && !file) news.clear(); }, 60e3); // the installer that brought this version
+}
 app.on('window-all-closed', () => app.quit());

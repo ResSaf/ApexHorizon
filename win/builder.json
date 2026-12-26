@@ -13,6 +13,8 @@
   "files": [
     "index.html",
     "main.js",
+    "update.js",
+    "preload.cjs",
     "package.json",
     "src/**",
     "models/**",

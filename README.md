@@ -36,7 +36,9 @@
 
 ## Play
 
-You need Windows 10 or 11, or a Mac, and [Node.js](https://nodejs.org) 22 or newer.
+**On Windows 10 or 11 (64-bit),** download the installer from the [latest release](https://github.com/ResSaf/ApexHorizon/releases/latest) and open it. Windows warns that it does not know the publisher: choose *More info*, then *Run anyway*. The game then finds new versions by itself and shows them in the start menu.
+
+**From the source,** on Windows or a Mac, you need [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
 git clone https://github.com/ResSaf/ApexHorizon.git
@@ -89,6 +91,7 @@ Changes made to LIBRACE by Reza Saffari, starting on 26 December 2026:
 
 - The name and the logo, on the screens, over the start line and in neon on the garage wall.
 - A Windows version in one installer file, with full screen keys and the faster graphics chip chosen on laptops.
+- Updates: the start menu shows when there is a newer version. On Windows one press fetches and installs it.
 - Open fonts, Barlow Condensed and Nunito Sans, where the Mac fonts are missing.
 
 ## Contributing
