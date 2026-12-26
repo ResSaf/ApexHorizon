@@ -245,6 +245,8 @@ export function assist(c, inp, p, dt, autoBrake) {
 export const line = (p, s) => clamp(at(p.k, s + 15) * 1100 - (at(p.k, s + 110) + at(p.k, s - 70)) * 450, -3.4, 3.4);
 // Speed at which a car with this gap in front can still slow to the leader's speed without drama.
 export const follow = (gap, lead, brake = 5.5) => gap < 3 ? lead * .8 : Math.sqrt(lead * lead + 2 * brake * (gap - 3));
+// How high above the road at s an eye must be to see something 1.2 m tall x metres ahead over the crests between. top: where the road gets in the way.
+export function sight(p, s, x) { const y0 = at(p.y, s), far = at(p.y, s + x) + 1.2; let need = -9, top = 0; for (let q = 10; q < x * .88; q += 6) { const e = (at(p.y, s + q) + .15 - far * q / x) / (1 - q / x); if (e > need) { need = e; top = q; } } return { need: need - y0, top }; }
 export const vs = o => o.dir ? o.v * o.dir : o.v * Math.cos(o.phi || 0);
 function addV(o, x) { o.v = o.dir ? Math.max(0, (vs(o) + x) * o.dir) : o.v + x; }
 export function collide(a, b) {

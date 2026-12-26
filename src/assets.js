@@ -8,6 +8,8 @@ const gl = typeof document === 'undefined' ? null : document.createElement('canv
 export const PHONE = !!gl && (/[?&]phone\b/.test(location.search) || !can('WEBGL_compressed_texture_s3tc')); export const DRAWS = !!gl && (!PHONE || can('WEBGL_compressed_texture_astc')); gl?.getExtension('WEBGL_lose_context')?.loseContext();
 const HALVED = /^(s_|c_|t_|sky_|garage_|f_\d|g_\d)/, at = f => new URL(`../models/${PHONE && (HALVED.test(f) || /\.astc$/.test(f)) ? 'phone/' : ''}${f}`, import.meta.url).href;
 
+export const still = (i, m) => { const f = `views/${i}-${m}.webp`, mark = SENT[f]?.[1]; return new URL('../models/' + f, import.meta.url).href + (mark ? '?' + mark : ''); }; // a photograph of a road for the menu
+
 // ---- fetching: three tries, and a count of what has come ----
 export const net = { want: 0, got: 0, told: new Set() }; const tell = () => net.told.forEach(f => f(net.got, net.want));
 const once = async (f, packed) => {

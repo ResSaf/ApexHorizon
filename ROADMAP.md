@@ -29,7 +29,9 @@ What is planned for Apex Horizon, in order. Each step is finished and tested bef
 ## 2. Play anywhere
 
 - [x] Play in the browser on a computer, without a download of the whole game first
-- [ ] Put the browser version on a web address
+- [x] A test address for the browser version: https://apex-horizon.proximiti.workers.dev
+- [x] Choosing a road takes no time: the menu shows a photograph, and the road is built when it is driven
+- [x] A higher camera behind the car, and a sign over slower cars that a crest hides
 - [ ] Start page where you choose car, road, weather and time of day
 - [ ] Larger text and clearer contrast, with a text size setting
 - [ ] Saved progress on every platform

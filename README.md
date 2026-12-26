@@ -96,6 +96,8 @@ Changes made to LIBRACE by Reza Saffari, starting on 26 December 2026:
 - The name and the logo, on the screens, over the start line and in neon on the garage wall.
 - A Windows version in one installer file, with full screen keys and the faster graphics chip chosen on laptops.
 - A version for the browser, on computers, phones and tablets. The start menu comes first and each road is fetched when it is needed.
+- Choosing a road in the menu takes no time: a photograph shows it, and the road is built when it is driven.
+- A higher camera behind the car, a clear view over the bonnet, and a sign with the distance where a crest hides a slower car in your lane.
 - Steering by tilting the phone or tablet, touch controls, and gamepads by any maker shown with their own button names. A race pauses if the gamepad loses contact.
 - Updates: the start menu shows when there is a newer version. On Windows one press fetches and installs it.
 - Open fonts, Barlow Condensed and Nunito Sans, where the Mac fonts are missing.

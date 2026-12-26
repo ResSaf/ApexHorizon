@@ -5,8 +5,8 @@ import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 const ROOT = new URL('..', import.meta.url).pathname, OUT = join(ROOT, 'dist-web'), read = f => readFileSync(join(ROOT, f)), text = f => read(f).toString(), put = (f, d) => { mkdirSync(join(OUT, f, '..'), { recursive: true }); writeFileSync(join(OUT, f), d); }, sha = (d, how = 'hex') => createHash('sha256').update(d).digest(how);
 rmSync(OUT, { recursive: true, force: true }); const { version } = JSON.parse(text('package.json')), SENT = {}, swap = (s, a, b) => { if (s.split(a).length !== 2) throw Error('not found once: ' + a); return s.replace(a, () => b); };
-for (const dir of ['', 'phone/']) for (const f of readdirSync(join(ROOT, 'models', dir))) { // pictures as they are, meshes and numbers packed
-  if (/\.md$|^phone$|^private$/.test(f) || /slim/.test(f) && dir) continue; const zip = /\.(glb|bin|json)$/.test(f), d = zip ? gzipSync(read('models/' + dir + f), { level: 9 }) : read('models/' + dir + f), name = dir + f + (zip ? '.gz' : ''); if (d.length > 25 * 2 ** 20) throw Error(name + ' is over 25 MiB, more than Cloudflare takes'); put('models/' + name, d); SENT[name] = [d.length, sha(d).slice(0, 10)];
+for (const dir of ['', 'phone/', 'views/']) for (const f of readdirSync(join(ROOT, 'models', dir))) { // pictures as they are, meshes and numbers packed
+  if (/\.md$|^phone$|^views$|^private$/.test(f) || /slim/.test(f) && dir === 'phone/') continue; const zip = /\.(glb|bin|json)$/.test(f), d = zip ? gzipSync(read('models/' + dir + f), { level: 9 }) : read('models/' + dir + f), name = dir + f + (zip ? '.gz' : ''); if (d.length > 25 * 2 ** 20) throw Error(name + ' is over 25 MiB, more than Cloudflare takes'); put('models/' + name, d); SENT[name] = [d.length, sha(d).slice(0, 10)];
 }
 for (const f of readdirSync(join(ROOT, 'src'))) put('src/' + f, text('src/' + f));
 put('src/assets.js', swap(swap(text('src/assets.js'), 'export const WEB = false;', 'export const WEB = true;'), 'const SENT = {};', `const SENT = ${JSON.stringify(SENT)};`));

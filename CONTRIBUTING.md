@@ -64,6 +64,7 @@ Your work stays yours. By sending it, you agree to share it under the [project's
 | `src/touch.js`, `src/tilt.js`, `src/pads.js` | Touch controls, steering by tilt, and telling gamepads apart |
 | `src/assets.js` | Fetches models and pictures, on the web only when a road needs them |
 | `tools/web.js` | Builds the browser version in `dist-web`: `node tools/web.js` |
+| `tools/views.mjs` | Takes the photographs of the roads that the menu shows, in `models/views`. Run it again when a road has changed |
 | `tools/phone.py` | Makes the pictures for phones in `models/phone`. Run it again when a picture has changed |
 | `src/menu.js`, `src/hud.js` | Menus and the race display |
 | `test.js`, `test/` | The simulated races |
