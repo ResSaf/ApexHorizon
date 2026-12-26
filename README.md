@@ -1,6 +1,5 @@
-# LIBRACE
+# FreeRun
 
-![LIBRACE, an open-road arcade racing game for Mac](docs/banner.jpg)
 
 **An open-road arcade racing game for Mac, in the spirit of the late-90s classics.** Drive 13 lifelike places, from a snowbound alpine pass to a city in the rain, against rivals who choose their own lines. It is written in JavaScript with [three.js](https://threejs.org), WebGL and [Electron](https://www.electronjs.org), with no game engine, and every car, road and song in it is original.
 
@@ -88,4 +87,4 @@ Bug reports, playtesting notes and pull requests are welcome. Start with [CONTRI
 - **Art: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).** The finished cars, scenery, textures and pictures in `models/` and `docs/`, and the app icon. Share and adapt them for anything non-commercial, and credit itsmesherry with a link to this page.
 - **Photo scans and skies: CC0,** from [Poly Haven](https://polyhaven.com), so do what you like with the originals. [CREDITS.md](CREDITS.md) lists them.
 
-The name LIBRACE and its logo aren't part of either licence. If you publish your own version, please give it another name.
+The name FreeRun aren't part of either licence. If you publish your own version, please give it another name.
