@@ -6,14 +6,14 @@ const mac = process.platform === 'darwin';
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!mac) app.commandLine.appendSwitch('force_high_performance_gpu'); // a laptop with two graphics chips must use the fast one
 const debug = process.argv.includes('--recorder');
-const logs = mac ? join(app.getPath('home'), 'Library/Logs/LIBRACE') : join(app.getPath('userData'), 'recordings');
+const logs = mac ? join(app.getPath('home'), 'Library/Logs/Apex Horizon') : join(app.getPath('userData'), 'recordings');
 app.whenReady().then(() => {
   Menu.setApplicationMenu(!mac ? null : Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }]));
-  const w = new BrowserWindow({ fullscreen: true, backgroundColor: '#0b0d12', title: 'LIBRACE', webPreferences: { backgroundThrottling: false } });
+  const w = new BrowserWindow({ fullscreen: true, backgroundColor: '#0b0d12', title: 'Apex Horizon', webPreferences: { backgroundThrottling: false } });
   if (!mac) w.webContents.on('before-input-event', (e, k) => { // no menu bar on Windows, so its full screen keys live here
     if (k.type === 'keyDown' && !k.isAutoRepeat && (k.key === 'F11' || k.alt && k.key === 'Enter')) { e.preventDefault(); w.setFullScreen(!w.isFullScreen()); }
   });
-  if (debug) { // the recorder's lines and pictures: ~/Library/Logs/LIBRACE/<start time>/
+  if (debug) { // the recorder's lines and pictures: ~/Library/Logs/Apex Horizon/<start time>/
     const dir = join(logs, new Date().toISOString().slice(0, 19).replace(/:/g, '-')), file = join(dir, 'log.jsonl'); mkdirSync(dir, { recursive: true });
     const flag = join(logs, 'record'); rmSync(flag, { force: true }); let was = false; // filming follows this file: there = on, gone = paused
     setInterval(() => { const want = existsSync(flag); if (want !== was) { was = want; w.webContents.executeJavaScript(`window.__record?.(${want})`).catch(() => {}); } }, 500);

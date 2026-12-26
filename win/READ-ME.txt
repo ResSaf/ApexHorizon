@@ -1,9 +1,11 @@
-LIBRACE for Windows, an unofficial build
+Apex Horizon
 
-The game was made by itsmesherry: https://github.com/itsmesherry/librace
-This copy was changed on 26 December 2026 by Reza Saffari so that it runs on Windows:
-the start-up code, the full screen keys and the fonts. The source is at
-https://github.com/ResSaf/librace, branch "windows".
+An open-road arcade racing game, based on LIBRACE by itsmesherry:
+https://github.com/itsmesherry/librace
+
+Changed since 26 December 2026 by Reza Saffari: the name and logo, the start-up code,
+the full screen keys, the fonts and the Windows version.
+Source code: https://github.com/ResSaf/apex-horizon
 
 Code: GPL-3.0. Cars, scenery and pictures: CC BY-NC 4.0, by itsmesherry, so not for commercial use.
 Fonts: Barlow Condensed and Nunito Sans, SIL Open Font License 1.1.

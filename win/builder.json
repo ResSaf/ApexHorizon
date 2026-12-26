@@ -1,6 +1,6 @@
 {
-  "appId": "se.proximiti.librace-fork",
-  "productName": "LIBRACE",
+  "appId": "se.proximiti.apex-horizon",
+  "productName": "Apex Horizon",
   "electronVersion": "45.8.2",
   "directories": {
     "output": "dist",

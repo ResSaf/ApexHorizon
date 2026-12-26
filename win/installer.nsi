@@ -1,16 +1,16 @@
 ; One file: double-click it, and the game is installed for that user, with a desktop shortcut. No administrator rights needed.
 Unicode true
-!define NAME "LIBRACE"
-!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\LIBRACE-fork"
+!define NAME "Apex Horizon"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ApexHorizon"
 Name "${NAME}"
-OutFile "..\dist\LIBRACE-Windows-Setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\LIBRACE"
+OutFile "..\dist\Apex-Horizon-Windows-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\Apex Horizon"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
 Icon "icon.ico"
 UninstallIcon "icon.ico"
-BrandingText "Unofficial Windows build. Game by itsmesherry"
+BrandingText "Based on LIBRACE by itsmesherry"
 AutoCloseWindow true
 Page instfiles
 UninstPage uninstConfirm
@@ -32,20 +32,20 @@ Section
     MessageBox MB_ICONSTOP "Some files could not be written. Close the game if it is running, check that the disk has 1 GB free, and try again."
     Abort
   ${EndIf}
-  CreateShortcut "$DESKTOP\LIBRACE.lnk" "$INSTDIR\LIBRACE.exe"
-  CreateShortcut "$SMPROGRAMS\LIBRACE.lnk" "$INSTDIR\LIBRACE.exe"
+  CreateShortcut "$DESKTOP\Apex Horizon.lnk" "$INSTDIR\Apex Horizon.exe"
+  CreateShortcut "$SMPROGRAMS\Apex Horizon.lnk" "$INSTDIR\Apex Horizon.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "${KEY}" "DisplayName" "${NAME} (unofficial Windows build)"
-  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\LIBRACE.exe"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "${NAME}"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Apex Horizon.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   IfSilent +2
-  Exec '"$INSTDIR\LIBRACE.exe"'
+  Exec '"$INSTDIR\Apex Horizon.exe"'
 SectionEnd
 Section "Uninstall"
-  Delete "$DESKTOP\LIBRACE.lnk"
-  Delete "$SMPROGRAMS\LIBRACE.lnk"
+  Delete "$DESKTOP\Apex Horizon.lnk"
+  Delete "$SMPROGRAMS\Apex Horizon.lnk"
   RMDir /r "$INSTDIR\resources"
   RMDir /r "$INSTDIR\locales"
   Delete "$INSTDIR\*.dll"
@@ -55,7 +55,7 @@ Section "Uninstall"
   Delete "$INSTDIR\*.json"
   Delete "$INSTDIR\*.txt"
   Delete "$INSTDIR\*.html"
-  Delete "$INSTDIR\LIBRACE.exe"
+  Delete "$INSTDIR\Apex Horizon.exe"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${KEY}"

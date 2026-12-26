@@ -1,16 +1,16 @@
-# Contributing to LIBRACE
+# Contributing to Apex Horizon
 
-Thanks for your interest. Bug reports, playtesting notes and pull requests are all welcome. Questions and ideas go in [Discussions](https://github.com/itsmesherry/librace/discussions).
+Thanks for your interest. Pull requests are welcome, and a small one is also the way to raise a question, an idea or a bug.
 
 ## Report a bug
 
-Open an issue that says:
+Open a pull request or a comment that says:
 
 - what you did, what happened and what you expected,
 - the road, the weather and the car you were driving,
-- your Mac model and macOS version.
+- your computer and its version of Windows or macOS.
 
-A screenshot helps. For a crash or a glitch that is hard to describe, start the game with `npm start -- --recorder`. It writes a log and pictures to `~/Library/Logs/LIBRACE/`, which you can attach.
+A screenshot helps. For a crash or a glitch that is hard to describe, start the game with `npm start -- --recorder`. It writes a log and pictures to `~/Library/Logs/Apex Horizon/`, which you can attach.
 
 ## Set it up
 
@@ -31,9 +31,9 @@ npm test
 3. If your change can be seen, add a picture from before and one from after.
 4. Open the pull request and say why the change is worth making.
 
-For anything big, open an issue first, so that you don't spend a weekend on something that won't fit.
+For anything big, open a draft pull request first, so that you don't spend a weekend on something that won't fit.
 
-Your work stays yours. By sending it, you agree to share it under the [project's licences](README.md#licence), and you let the project's owner, itsmesherry, use it in any version of the game, for any purpose and under other licences too.
+Your work stays yours. By sending it, you agree to share it under the [project's licences](README.md#licence).
 
 ## House rules
 

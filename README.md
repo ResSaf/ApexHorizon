@@ -1,9 +1,10 @@
-# FreeRun
+# Apex Horizon
 
+**An open-road arcade racing game for Windows and Mac, in the spirit of the late-90s classics.** Drive 13 lifelike places, from a snowbound alpine pass to a city in the rain, against rivals who choose their own lines. It is written in JavaScript with [three.js](https://threejs.org), WebGL and [Electron](https://www.electronjs.org), with no game engine.
 
-**An open-road arcade racing game for Mac, in the spirit of the late-90s classics.** Drive 13 lifelike places, from a snowbound alpine pass to a city in the rain, against rivals who choose their own lines. It is written in JavaScript with [three.js](https://threejs.org), WebGL and [Electron](https://www.electronjs.org), with no game engine, and every car, road and song in it is original.
+> **Based on [LIBRACE](https://github.com/itsmesherry/librace) by itsmesherry,** who made the original game with its cars, roads, scenery and music. This is a separate, modified version by Reza Saffari and is not affiliated with the original project. [See what has changed](#what-has-changed).
 
-[Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md) · [Licence](#licence)
+[Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [What has changed](#what-has-changed) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md) · [Licence](#licence)
 
 <img src="docs/clip.webp" width="100%" alt="Racing on the salt flats, over the city bridge at night, round a bend in the snow and over a jump in the redwoods">
 
@@ -31,20 +32,24 @@
 |---|---|
 | ![Harbor Loop at the blue hour](docs/city.jpg) | ![Redstone Mesa](docs/mesa.jpg) |
 | ![Timberline](docs/timber.jpg) | ![The grid at Meridian Ring](docs/ring.jpg) |
-| ![The garage and main menu](docs/home.jpg) | ![The city at night from the driver's seat](docs/seat.jpg) |
+| ![The city at night from the driver's seat](docs/seat.jpg) | |
 
 ## Play
 
-You need a Mac and [Node.js](https://nodejs.org) 22 or newer.
+You need Windows 10 or 11, or a Mac, and [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
-git clone https://github.com/itsmesherry/librace.git
-cd librace
+git clone https://github.com/ResSaf/apex-horizon.git
+cd apex-horizon
 npm install
 npm start
 ```
 
-`npm run install-app` builds a standalone app and puts it in your Applications folder. The game is tuned to hold 60 frames a second, full screen, on an M1 MacBook Air, and lowers its own resolution a little when a scene gets heavy.
+**Mac:** `npm run install-app` builds a standalone app and puts it in your Applications folder.
+
+**Windows:** `npm run build-windows` builds one installer file, `dist/Apex-Horizon-Windows-Setup.exe`. It runs on Linux and needs [NSIS](https://nsis.sourceforge.io).
+
+The game is tuned to hold 60 frames a second, full screen, on an M1 MacBook Air, and lowers its own resolution a little when a scene gets heavy.
 
 ## Controls
 
@@ -62,12 +67,13 @@ npm start
 | Manual gears, then down and up | T, then Q E | LB RB |
 | Music | M | |
 | Pause | Esc | Menu |
+| Full screen on Windows | F11 or Alt+Enter | |
 
 Traffic can be one-way, two-way or off, and there is optional help with braking.
 
 ## How it works
 
-There is no bundler and no build step: the game is plain JavaScript modules that Electron loads as they are.
+There is no bundler: the game is plain JavaScript modules that Electron loads as they are.
 
 - **The physics know nothing about graphics,** so the tests can race simulated drivers from the command line.
 - **The art is code.** Python scripts model the cars, buildings and cliffs in Blender. A small C program makes the mountains by raining on them until rivers have cut their valleys.
@@ -77,14 +83,23 @@ There is no bundler and no build step: the game is plain JavaScript modules that
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has a map of the code and explains how to change the art.
 
+## What has changed
+
+Changes made to LIBRACE by Reza Saffari, starting on 26 December 2026:
+
+- The name and the logo.
+- A Windows version in one installer file, with full screen keys and the faster graphics chip chosen on laptops.
+- Open fonts, Barlow Condensed and Nunito Sans, where the Mac fonts are missing.
+
 ## Contributing
 
-Bug reports, playtesting notes and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or bring a question or an idea to [Discussions](https://github.com/itsmesherry/librace/discussions).
+Pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Problems with the original game belong in [its own repository](https://github.com/itsmesherry/librace).
 
 ## Licence
 
 - **Code: [GPL-3.0](LICENSE).** Everything that isn't listed below, so the roads, the music and the Blender scripts too. Use it, change it and share it. If you pass on a copy, its source has to come with it, under the same licence.
-- **Art: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).** The finished cars, scenery, textures and pictures in `models/` and `docs/`, and the app icon. Share and adapt them for anything non-commercial, and credit itsmesherry with a link to this page.
+- **Art: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).** The finished cars, scenery, textures and pictures in `models/` and `docs/`, and the app icon. Share and adapt them for anything non-commercial, and credit itsmesherry with a link to [the original game](https://github.com/itsmesherry/librace).
 - **Photo scans and skies: CC0,** from [Poly Haven](https://polyhaven.com), so do what you like with the originals. [CREDITS.md](CREDITS.md) lists them.
+- **Fonts: SIL Open Font License 1.1.** Barlow Condensed and Nunito Sans.
 
-The name FreeRun aren't part of either licence. If you publish your own version, please give it another name.
+The names and logos of LIBRACE and Apex Horizon are not part of these licences. If you publish your own version, please give it another name.
