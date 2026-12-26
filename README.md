@@ -39,8 +39,8 @@
 You need Windows 10 or 11, or a Mac, and [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
-git clone https://github.com/ResSaf/apex-horizon.git
-cd apex-horizon
+git clone https://github.com/ResSaf/ApexHorizon.git
+cd ApexHorizon
 npm install
 npm start
 ```
