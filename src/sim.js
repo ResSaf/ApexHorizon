@@ -127,27 +127,29 @@ export function stepCar(c, inp, p, dt) {
   }
   // drivetrain
   const av = Math.abs(c.v);
-  c.shift = Math.max(0, c.shift - dt); c.safe = Math.max(0, (c.safe || 0) - dt);
-  if (c.auto && !c.shift && c.v > 0) {
+  const ev = sp.ev; c.shift = Math.max(0, c.shift - dt); c.safe = Math.max(0, (c.safe || 0) - dt);
+  if (c.auto && !c.shift && c.v > 0 && !ev) {
     if (c.rpm > .965 && c.gear < g.length) { c.gear++; c.shift = .16; }
     else if (c.gear > 1 && av / g[c.gear - 2] < (thr > .8 ? .8 : .55)) { c.gear--; c.shift = .1; }
   }
-  const want = Math.max(IDLE + (c.gear === 1 && c.v > -1 ? thr * .42 : 0) /* the clutch slips until the road catches up: no bogging off the line */, av / g[c.gear - 1]);
+  const want = ev ? av / g[0] : Math.max(IDLE + (c.gear === 1 && c.v > -1 ? thr * .42 : 0) /* the clutch slips until the road catches up: no bogging off the line */, av / g[c.gear - 1]);
   c.rpm += (Math.min(want, 1.03) - c.rpm) * Math.min(1, dt * 14);
   const tq = av / g[c.gear - 1] > 1 ? 0 : 1 - ((c.rpm - .7) / .85) ** 2;
-  const topA = sp.accel * g[0] / g[g.length - 1] * .88, cd = topA / sp.vmax ** 2;
+  // An electric car has one gear: all its pull from standstill, then as much power as its motors give, fading out where they can turn no faster.
+  const push = ev ? sp.accel * Math.min(1, sp.base / Math.max(av, 1)) * (1 - smooth(.97, 1.03, av / g[0])) : sp.accel * tq * g[0] / g[c.gear - 1];
+  const topA = ev ? sp.accel * sp.base / sp.vmax * .97 : sp.accel * g[0] / g[g.length - 1] * .88, cd = topA / sp.vmax ** 2;
   const G = sp.grip * (1 + av * av * (sp.aero || AERO)) * (off ? .92 - .3 * trap : 1), side = Math.min(1, Math.abs(c.alat) / G); // all the tyres can do, and how much of it the corner is already using
   let a = 0, drive = 0, stop = 0;
   const reverse = c.v < .5 && brk > 0 && !thr;
   if (!c.air) {
-    if (!c.shift) a = Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), 13.5 * (sp.wet ?? 1)); // what the tyres can put down
+    if (!c.shift) a = Math.min(thr * push * (c.boost || 1), (sp.bite || 13.5) * (sp.wet ?? 1)); // what the tyres can put down
     drive = a / G; stop = reverse ? 0 : brk * sp.brake / G;
     if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake * Math.sqrt(1 - (.6 * side) ** 2); // a tyre that is cornering has less left for stopping
     if (hb) a -= Math.sign(c.v) * 4;
-    a -= Math.sign(c.v) * (.25 + (thr ? 0 : 1.8 * c.rpm) + (off ? .5 + av * (.03 + .13 * trap) : 0));
+    a -= Math.sign(c.v) * (.25 + (thr ? 0 : ev ? 2.2 * smooth(0, 9, av) : 1.8 * c.rpm) + (off ? .5 + av * (.03 + .13 * trap) : 0));
     a -= 9.81 * (height(p, c.s + 1, c.d) - height(p, c.s - 1, c.d)) / 2 * .6;
   }
-  a -= cd * c.v * av;
+  a -= cd * c.v * av; c.charge = ev && !c.air && !wrecked && c.v > 0 && !thr ? sp.regen * (.35 + .65 * brk) * smooth(6, 28, av) : 0; // what slowing down gives back, in shares of the boost battery a second
   const nv = c.v + a * dt;
   c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
   c.use = c.air ? 0 : side; c.abs = c.air ? 0 : smooth(.8, 1.05, Math.hypot(stop, stop && side)); // how hard the anti-lock is working: heard, felt and seen, never steered by
@@ -207,6 +209,8 @@ export function stepCar(c, inp, p, dt) {
   } else { c.y = ny; c.air = ny - gy > .06; }
   c.gy = gy; c.thr = thr; c.brk = reverse ? 0 : brk; c.hand = hb; c.along = (c.v - v0) / dt; c.off = off;
 }
+// What the dial of an electric car shows: how much power it draws, the last tenth of it the overboost's, and how much it takes back when it slows down.
+export const power = c => clamp((c.thr || 0) * Math.min(1, Math.abs(c.v) / c.spec.base) * .88 + (c.burn || 0) * .12, 0, 1), regain = c => c.spec.ev && !c.thr && !c.air && !(c.crash > 0) ? (.35 + .65 * (c.brk || 0)) * smooth(6, 28, c.v) : 0;
 // Keyboard filter: keys ramp in more gently at speed, but always release and reverse quickly.
 export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, fade: 1, damp: 50, loose: .35, load: .014, nudge: .3, rail: .45, plough: 1 }; // follow: share of a bend steered for you, fade: how much of that is gone at the limit of grip
 const cost = hit => Math.min(.55, hit * .025); // share of its speed a car leaves on the rail: enough that using the rail instead of the brakes never pays
@@ -276,6 +280,9 @@ export const CARS = [
   { id: 'ibex', name: 'IBEX SIX', tag: 'Short, light and planted. Owns the mountains.', accel: 9.0, vmax: 84, grip: 17.2, brake: 17.2, tail: 1.13, shift: .8, slide: .9, gears: G(20, 32, 45, 58, 72, 88), color: 0xf2b705, hp: 410, voice: 3 },
   { id: 'corvid', name: 'CORVID R', tag: 'Boxy little rally coupe. Slowest here, and the easiest to love.', accel: 8.4, vmax: 78, grip: 16.2, brake: 16.2, tail: 1.09, rear: .5, slide: 1.05, scrub: .34, gears: G(19, 30, 42, 54, 67, 82), color: 0xe4e6e8, hp: 300, voice: 2 },
   { id: 'aurelian', name: 'AURELIAN LM', tag: 'Long-tail hypercar. Everything, all at once.', accel: 11.2, vmax: 98, grip: 16.6, brake: 17.4, tail: 1.12, aero: 9.5e-5, slide: .85, gears: G(26, 40, 55, 71, 87, 103), color: 0x0c5b3c, hp: 820, voice: 6 },
+  // Electric, from Avanti!. ev: what each level of the motors adds to the pull, base: m/s up to which all of it is there, bite: what the driven tyres can put down until the front motor joins in, regen: how much braking gives back.
+  { id: 'petrel', name: 'PETREL E2', tag: 'Open two-seater, electric. No gears, no roof, gone at the first green light.', accel: 9.6, vmax: 77, grip: 16.2, brake: 16, tail: 1.1, shift: .9, scrub: .38, ev: [0, .09, .18, .3, .43, .58], base: 18, bite: 8.6, regen: .03, gears: G(86), color: 0xb3121c, hp: 390, voice: 7 },
+  { id: 'fulmar', name: 'FULMAR E4', tag: 'Four doors, two motors, electric. Heavy, planted and hard to shake off.', accel: 10.2, vmax: 83, grip: 15.7, brake: 15.4, tail: 1.13, shift: .85, aero: 7e-5, ev: [0, .09, .18, .3, .43, .58], base: 22, bite: 9.2, regen: .03, gears: G(92), color: 0x9aa3ad, hp: 520, voice: 8 },
 ];
 export const STAGES = [
   { id: 'coast', name: 'SALTWIND COAST', tag: 'Cliffside highway at golden hour', seed: 41, length: 8600, R: [165, 460], straight: [50, 280], base: 42, climb: 26, hills: [13, 4.5] },

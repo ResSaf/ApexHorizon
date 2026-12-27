@@ -29,16 +29,25 @@ function hitB(b, g, { rate = 1, to = sfxB, t = ac.currentTime } = {}) { const s 
 
 // ---- engines ----
 // bank: which exhaust pipe each firing leaves by (a cross-plane V8 alternates unevenly: that is its burble). pipe: resonances in Hz. lag: how much longer the second bank's pipes are, as a share of the time between two firings: the off-beat of a boxer. deep: how much of the slow shake under the note is left in, the part that tells a car from a motorcycle.
-const ENG = {
+const ENG = { // ev: an electric car, hum: Hz of its reduction gear at full speed
   2: { bank: '0110', pipe: [58, 71], form: [170, 330, 1100], rough: .17, bite: .28, lag: .13, deep: .8, warm: 2.6, idle: 820, red: 7100 },
   3: { bank: '010101', pipe: [96, 109], form: [260, 800, 2300], rough: .1, bite: .8, deep: .5, idle: 950, red: 8400 },
   4: { bank: '01101001', pipe: [52, 66], form: [150, 330, 1300], rough: .16, bite: .45, deep: 1, warm: 2, idle: 800, red: 7000 },
   5: { bank: '0101010101', pipe: [140, 149], form: [360, 1100, 2900], rough: .07, bite: .9, deep: .4, idle: 1050, red: 8900 },
   6: { bank: '010101010101', pipe: [165, 172], form: [450, 1300, 3400], rough: .05, bite: .9, deep: .35, idle: 1100, red: 9300 },
+  7: { ev: 1, hum: 3300, rough: .2, red: 9000 },
+  8: { ev: 1, hum: 2700, rough: .26, red: 9000 },
 };
 const BANDS = [1500, 3000, 5000, 7600], engines = {};
-export const engineRpm = (voice, r) => { const e = ENG[voice] || ENG[4]; return lerp(e.idle, e.red, clamp((r - .13) / .87, 0, 1.03)); };
+export const engineRpm = (voice, r) => { const e = ENG[voice] || ENG[4]; return e.ev ? e.red * clamp(r, .02, 1.03) : lerp(e.idle, e.red, clamp((r - .13) / .87, 0, 1.03)); };
+// Electric cars, as in Avanti!: a whine tied to the speed of the road alone. The gear mesh sung by two motors a hair apart and roughened once a turn, a motor order above it, a soft half order below. How loud it is, is how hard they work.
+function motorLoop(E, rpm) { // one loop does for every speed: a pure tone keeps its shape when it is played faster, and two of them side by side would cancel each other
+  const L = Math.round(1.5 * sr), hz = E.hum * rpm / E.red, turns = f => Math.max(1, Math.round(f * 1.5)), y = new Float32Array(L), a = turns(hz), b = a + turns(hz * .005), c = turns(hz * 1.68), d = turns(hz * .5), e = turns(hz * .04), w = 2 * Math.PI / L;
+  for (let i = 0; i < L; i++) y[i] = .5 * (Math.sin(w * a * i) + Math.sin(w * b * i)) * (1 + E.rough * Math.sin(w * e * i)) + .36 * Math.sin(w * c * i) + .3 * Math.sin(w * d * i); // whole turns only, so the loop has no seam
+  return { b: toBuf(level(y, .3)), rpm: a / 1.5 / E.hum * E.red };
+}
 function engineLoop(E, rpm, load) {
+  if (E.ev) return motorLoop(E, rpm);
   const N = Math.round(.75 * rpm / 120), L = Math.round(N * 120 / rpm * sr), cyc = L / N, n = E.bank.length, r = rng(n * 31), y = new Float32Array(L), cyl = Array.from({ length: n }, () => [1 + (r() - .5) * 2 * E.rough, (r() - .5) * .03 / n]);
   for (const b of [0, 1]) {
     const x = new Float32Array(L), tau = (load ? .0011 : .0021) * sr, rise = (load ? .00022 : .0006) * sr, len = tau * 6 | 0; let any = false;
@@ -60,6 +69,7 @@ const engineOf = v => engines[v] ||= { E: ENG[v] || ENG[4], on: [], off: [] };
 const band = (v, i, load) => { const e = engineOf(v), l = load ? e.on : e.off; return l[i] ||= engineLoop(e.E, BANDS[i], load); };
 function startEngine(v) {
   const o = G(0, wall), lp = F('lowpass', 4000, .5, o), cut = G(1, lp), src = [];
+  if (ENG[v]?.ev) { const l = band(v, 2, 1); return { v, o, lp, cut, src: [{ s: loop(l.b, cut, .02), ref: l.rpm }] }; }
   for (const load of [1, 0]) BANDS.forEach((_, i) => { const l = band(v, i, load), g = G(0, cut); src.push({ s: loop(l.b, g, engineRpm(v, .13) / l.rpm), g: g.gain, ref: l.rpm, i, load }); });
   return { v, o, lp, cut, src, rpm: engineRpm(v, .13) };
 }
@@ -128,17 +138,22 @@ export function driveAudio(c, live, env = {}) {
   if (live && engine?.v !== voice) { if (engine) stopEngine(engine); engine = startEngine(voice); }
   const e = engine, E = ENG[voice], thr = clamp(c.thr || 0, 0, 1);
   if (e) {
-    const rpm = engineRpm(voice, c.rpm), k = clamp(c.rpm, 0, 1), lim = c.rpm > .985 && thr > .5 && now * 24 % 1 < .5;
-    let b = 0; while (b < BANDS.length - 2 && rpm > BANDS[b + 1]) b++; const x = clamp((rpm - BANDS[b]) / (BANDS[b + 1] - BANDS[b]), 0, 1), on = Math.sqrt(thr), off = Math.sqrt(1 - thr) * (.55 + .45 * (1 - k));
-    for (const s of e.src) { set(s.g, (s.i === b ? Math.cos(x * 1.5708) : s.i === b + 1 ? Math.sin(x * 1.5708) : 0) * (s.load ? on : off), .025); s.s.playbackRate.setTargetAtTime(rpm / s.ref * pitch, now, .018); }
-    set(e.lp.frequency, 900 + k * 3800 + thr * (3500 + 7000 * k), .04); set(e.o.gain, L * (.2 + .2 * k + .1 * thr) * (1 - .3 * clamp(Math.abs(c.slip || 0) * 2.5, 0, 1)), .05) /* the tyres take over in a slide */; set(e.cut.gain, c.shift ? .25 : lim ? .3 : 1, .01);
-    if (live) {
+    const rpm = engineRpm(voice, c.rpm), k = clamp(c.rpm, 0, 1), lim = !E.ev && c.rpm > .985 && thr > .5 && now * 24 % 1 < .5;
+    if (E.ev) { // pulling hard it sings, rolling it only breathes, slowing down it hums as it takes the speed back
+      const work = thr ? thr * (.75 + .5 * burn) : c.air ? 0 : .3 * smooth(3, 20, v); e.src[0].s.playbackRate.setTargetAtTime(rpm / e.src[0].ref * pitch, now, .03);
+      set(e.lp.frequency, 2600 + 1400 * work, .06); set(e.o.gain, L * smooth(.5, 5, v) * (.02 + .3 * work ** 1.5) * (1 - .3 * clamp(Math.abs(c.slip || 0) * 2.5, 0, 1)), .06);
+    } else {
+      let b = 0; while (b < BANDS.length - 2 && rpm > BANDS[b + 1]) b++; const x = clamp((rpm - BANDS[b]) / (BANDS[b + 1] - BANDS[b]), 0, 1), on = Math.sqrt(thr), off = Math.sqrt(1 - thr) * (.55 + .45 * (1 - k));
+      for (const s of e.src) { set(s.g, (s.i === b ? Math.cos(x * 1.5708) : s.i === b + 1 ? Math.sin(x * 1.5708) : 0) * (s.load ? on : off), .025); s.s.playbackRate.setTargetAtTime(rpm / s.ref * pitch, now, .018); }
+      set(e.lp.frequency, 900 + k * 3800 + thr * (3500 + 7000 * k), .04); set(e.o.gain, L * (.2 + .2 * k + .1 * thr) * (1 - .3 * clamp(Math.abs(c.slip || 0) * 2.5, 0, 1)), .05) /* the tyres take over in a slide */; set(e.cut.gain, c.shift ? .25 : lim ? .3 : 1, .01);
+    }
+    if (live && !E.ev) {
       if (c.shift && !shiftWas) { hitB(buf.shift, .16); if (thr > .7 && k > .7) pop(.32); } shiftWas = c.shift;
       if (thr < .15 && thrWas > .5 && k > .5) { lift = k; if (voice === 2 && spool > .45) hitB(buf.flutter, .5 * spool, { rate: .95 + R() * .1 }); }
       lift = thr > .3 ? 0 : Math.max(0, lift - .011); if (lift > .15 && k > .3 && R() < lift * (voice === 6 ? .1 : .2)) pop(.12 + R() * .22 * lift);
       thrWas += (thr - thrWas) * .25; spool += ((voice === 2 ? thr * smooth(.25, .75, k) : 0) - spool) * (thr > .5 ? .03 : .12);
     }
-    gate(amb.whistle.g, L * spool * .028); set(amb.whistle.r, .8 + spool * 1.5);
+    if (E.ev) spool = lift = 0; gate(amb.whistle.g, L * spool * .028); set(amb.whistle.r, .8 + spool * 1.5);
   }
   const sl = live && !c.air && v > 6 && !c.off ? clamp((c.skid || 0) * .5 + Math.max(0, Math.abs(c.slip || 0) - .1) * 1.8 + smooth(.8, 1.02, c.use || 0) * smooth(14, 26, v) * .2 /* the tyres sing before they let go */ + (c.abs || 0) * (.16 + .24 * (now * 11 % 1 < .5)) /* anti-lock chatter */, 0, 1) * hear : 0, q = clamp(damp, 0, 1);
   gate(amb.squeal.g, sl ** .7 * (1 - q * .85) * .85, .05); set(amb.squeal.r, .9 + sl * .08 + v * .0012, .25); set(amb.squeal.f, 2200 + sl * 6000, .1); /* a light slide only scrubs, a wide one howls */ gate(amb.hiss.g, (sl * .45 * q + L * q * clamp(v / 60, 0, 1) * .22), .06);
@@ -147,14 +162,14 @@ export function driveAudio(c, live, env = {}) {
   gate(amb.wind.g, L * clamp(v / 85, 0, 1.15) ** 2 * .32 * (1 - tunnel * .4)); set(amb.wind.f, 350 + v * 26); gate(amb.road.g, L * (c.air ? 0 : clamp(v / 60, 0, 1) * .3)); set(amb.road.f, 140 + v * 3);
   { set(skin.gain, -15 * cab, .1); set(wall.gain, -6 * cab, .1); set(boom.gain, 4 * cab, .1); const wet = cab * rain, w = wet ? Math.sin(wipe * 3.1) : 0; // the wiper as cars.js moves it: fastest in mid-screen, a knock where it turns
     gate(amb.drum.g, wet * (1 - tunnel) * (.24 + .14 * clamp(v / 60, 0, 1)), .15); gate(amb.wipe.g, wet * Math.abs(w) ** 1.5 * .055, .03); set(amb.wipe.f, 700 + 1300 * Math.abs(w)); if (w * wipeWas < 0) hitB(buf.thud, .06, { rate: 1.9 }); wipeWas = w; }
-  gate(amb.rain.g, rain * (1 - tunnel) * .3, .15); gate(amb.jet.g, L * burn * .4, .06); gate(amb.hum.g, Math.max(lamps, 0) * .03, .2); gate(wet, lamps < 0 ? L * (tunnel * .55 + (1 - tunnel) * echo * .13) : .5, .12); // buildings throw a little of it back; the garage's lamps hum and its concrete answers every sound
+  gate(amb.rain.g, rain * (1 - tunnel) * .3, .15); gate(amb.jet.g, L * burn * (E?.ev ? .16 : .4), .06); gate(amb.hum.g, Math.max(lamps, 0) * .03, .2); gate(wet, lamps < 0 ? L * (tunnel * .55 + (1 - tunnel) * echo * .13) : .5, .12); // buildings throw a little of it back; the garage's lamps hum and its concrete answers every sound
   // passing cars: nearest four, each kept on the same voice from frame to frame
   const near = live ? others.filter(o => Math.abs(o.gap) < 130).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap)).slice(0, slots.length) : []; for (const s of slots) s.o = null;
   for (const o of near) { let best = null, bd = 14; for (const s of slots) if (!s.o && s.v === (o.voice || 0)) { const d = Math.abs(s.gap - o.gap); if (d < bd) { bd = d; best = s; } } o.slot = best; if (best) best.o = o; }
   for (const o of near) if (!o.slot) { const s = slots.find(s => !s.o && s.idle); if (s) { s.o = o; o.slot = s; if (s.v !== (o.voice || 0)) { s.src?.stop(now + .05); s.v = o.voice || 0; s.src = null; if (s.v) { const l = band(s.v, 2, 1); s.src = loop(l.b, s.eg, .5); s.ref = l.rpm; } } } }
   for (const s of slots) { const o = s.o; gate(s.out, o ? 1 : 0, .06); if (!o) { s.gap = 1e9; set(s.e, 0, .06); set(s.n, 0, .06); s.quiet = (s.quiet || 0) + 1; s.idle = s.quiet > 15; continue; } s.quiet = 0; s.idle = 0; s.gap = o.gap;
     const d = Math.hypot(o.gap, 3.2), a = 1 / (1 + (d / 11) ** 1.7), dop = clamp(343 / (343 - clamp(o.dv || 0, -110, 110)), .7, 1.5); if (s.src) s.src.playbackRate.setTargetAtTime(engineRpm(s.v, o.rpm ?? .6) / s.ref * dop, now, .03);
-    set(s.e, s.v ? a * .5 : 0, .04); set(s.n, a * clamp((Math.abs(o.dv || 0) + v * .3) / 45, 0, 1) * .6, .03); set(s.l, 500 + 9000 * a * (o.gap < -4 ? .6 : 1), .04); set(s.p, clamp((o.side || 0) * 3.2 / d * 2.2, -.9, .9), .04); }
+    set(s.e, s.v ? a * (ENG[s.v]?.ev ? .16 : .5) : 0, .04); set(s.n, a * clamp((Math.abs(o.dv || 0) + v * .3) / 45, 0, 1) * .6, .03); set(s.l, 500 + 9000 * a * (o.gap < -4 ? .6 : 1), .04); set(s.p, clamp((o.side || 0) * 3.2 / d * 2.2, -.9, .9), .04); }
 }
 
 // ---- effects ----

@@ -1,15 +1,20 @@
 // Career rules: events, medals, money, upgrades. Pure logic, no DOM, so test.js can play it.
 import { CARS } from './sim.js';
 export const PAR = [129, 136, 124, 131, 123, 125, 110, 119, 134, 156, 138, 148, 128, 137, 124, 131, 123, 127, 109, 119, 132, 156, 137, 148, 320, 326]; // seconds: clean run of each road in a stock IBEX, checked by test.js
-export const PRICE = { corvid: 0, ibex: 16000, solenne: 26000, halcyon: 38000, aurelian: 110000 };
+export const PRICE = { corvid: 0, ibex: 16000, solenne: 26000, halcyon: 38000, aurelian: 110000, petrel: 30000, fulmar: 70000 };
 export const PARTS = { engine: ['Engine', 'Acceleration and top speed'], tyres: ['Tyres', 'Cornering grip'], brakes: ['Brakes', 'Shorter stops'], nitro: ['Nitro', 'Stronger, lasts longer'] };
-export const MAXUP = 5;
-export const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3 };
+export const MAXUP = 5, FRONT = 3; // FRONT: the level that wakes an electric car's front motor
+// Electric cars take the same four parts, each with a step of its own to look forward to. The second line of a part says what its next level brings.
+const EPARTS = { engine: ['Motors', ['More power from the rear motor', 'All the rear motor has', 'Wakes the front motor: four-wheel drive', 'More power from both motors', 'All that both motors have'], 'Both motors at full power'], tyres: PARTS.tyres, brakes: ['Brakes', 'Shorter stops, charge more boost'], nitro: ['Overboost', 'Stronger, lasts longer'] };
+const isEv = id => !!CARS.find(q => q.id === id)?.ev;
+export const parts = (id, up = {}) => Object.entries(isEv(id) ? EPARTS : PARTS).map(([k, [name, what, full]]) => [k, name, Array.isArray(what) ? what[up[k] || 0] ?? full : what]);
+export const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3, petrel: 1.2, fulmar: 2 };
 export const upCost = (id, lvl) => Math.round((1500 + (PRICE[id] || 0) * .06) * (lvl + 1) / 100) * 100;
 export function tuned(spec, up = {}, grip = 1) {
-  const e = up.engine || 0; return { ...spec, accel: spec.accel * (1 + e * .05), vmax: spec.vmax * (1 + e * .018), gears: spec.gears.map(g => g * (1 + e * .018)), grip: spec.grip * (1 + (up.tyres || 0) * .03) * grip, brake: spec.brake * (1 + (up.brakes || 0) * .06) * (.5 + grip / 2), wet: grip, nitro: up.nitro || 0 };
+  const e = up.engine || 0, b = up.brakes || 0; return { ...spec, ...(spec.ev && { bite: e < FRONT ? spec.bite : 13.5, rear: e < FRONT ? 1 : .55, regen: spec.regen * (1 + b * .2) }), accel: spec.accel * (1 + (spec.ev ? spec.ev[e] : e * .05)), vmax: spec.vmax * (1 + e * .018), gears: spec.gears.map(g => g * (1 + e * .018)), grip: spec.grip * (1 + (up.tyres || 0) * .03) * grip, brake: spec.brake * (1 + b * .06) * (.5 + grip / 2), wet: grip, nitro: up.nitro || 0 };
 }
-export const rating = (id, up = {}) => TIER[id] + Object.values(up).reduce((a, b) => a + b, 0) / 9; // 0 stock CORVID .. 5.2 maxed AURELIAN
+const WAKE = [0, 1, 2, 4, 5, 6]; // an electric car starts further from its best than the others, and its motors carry it further
+export const rating = (id, up = {}) => TIER[id] + Object.entries(up).reduce((a, [k, l]) => a + (k === 'engine' && isEv(id) ? WAKE[l] : l), 0) / 9, best = id => rating(id, Object.fromEntries(Object.keys(PARTS).map(k => [k, MAXUP]))); // 0 stock CORVID .. 5.2 maxed AURELIAN
 
 // type, road, mood, name, level (0 fair .. 2 brutal), need = car rating the field is built for, pay, side goal, options.
 // traffic: 0 one way, 1 two way, 2 none. Roads 12 and up are roads 0 to 11 driven the other way. n: rivals.

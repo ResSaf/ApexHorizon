@@ -14,7 +14,7 @@
 
 - **A career** of 11 chapters and 61 events: races, knockouts, duels, time trials, style runs, hunts, speed gates and points cups.
 - **Rivals who drive.** They follow a racing line, brake for corners, cover your passes, use your slipstream and make mistakes.
-- **Five original cars,** each with its own handling, upgrades and paint.
+- **Seven invented cars,** each with its own handling, upgrades and paint. Two are electric: one gear, a silent start, and speed that comes back as boost when they brake.
 - **Rewind.** Hold a key to undo a mistake, three times a race.
 - **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
 - **Replays filmed like television,** with trackside cameras, slow motion and a photo mode.
@@ -98,6 +98,7 @@ Changes made by Reza Saffari, starting on 26 December 2026:
 - A version for the browser, on computers, phones and tablets. The start menu comes first and each road is fetched when it is needed.
 - Choosing a road in the menu takes no time: a photograph shows it, and the road is built when it is driven.
 - A higher camera behind the car, a clear view over the bonnet, and a sign with the distance where a crest hides a slower car in your lane.
+- Two electric cars from [Avanti!](https://github.com/ResSaf/avanti), the open PETREL E2 and the four-door FULMAR E4. They start on their rear motor alone. The third level of the motors wakes the front one and gives four-wheel drive, the fifth gives everything they have. Better brakes also charge more boost.
 - Progress on all devices, if you ask for it under Settings: one code of 12 signs brings career, cars, money and records to the browser, the phone and the computer. No account and no e-mail. The server keeps the progress and a hash of the code, nothing else, and you can delete it.
 - Phones and tablets always show the game lying down, also when the rotation is locked.
 - A nitro bottle under the revs and the speed: white is what just came in, blue is burning, and it says when it is full.
@@ -113,6 +114,7 @@ Pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Proble
 
 - **Code: [GPL-3.0](LICENSE).** Everything that isn't listed below, so the roads, the music and the Blender scripts too. Use it, change it and share it. If you pass on a copy, its source has to come with it, under the same licence.
 - **Art: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).** The finished cars, scenery, textures and pictures in `models/` and `docs/`, and the app icon. Share and adapt them for anything non-commercial, and credit itsmesherry with a link to [the original game](https://github.com/itsmesherry/librace).
+- **The two electric cars: MIT.** `models/petrel.glb` and `models/fulmar.glb`, made from cars in Avanti!. [CREDITS.md](CREDITS.md) has the licence text.
 - **Photo scans and skies: CC0,** from [Poly Haven](https://polyhaven.com), so do what you like with the originals. [CREDITS.md](CREDITS.md) lists them.
 - **Fonts: SIL Open Font License 1.1.** Barlow Condensed and Nunito Sans.
 

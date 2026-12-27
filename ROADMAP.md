@@ -41,6 +41,7 @@ What is planned for Apex Horizon, in order. Each step is finished and tested bef
 ## 3. From Avanti!
 
 - [ ] Stages from start to finish, one after another
+- [x] Two electric cars, PETREL E2 and FULMAR E4, whose full power is unlocked in steps
 - [ ] Apple Music in the car
 
 ## 4. Own cars and roads

@@ -1,6 +1,6 @@
 // The race display: bare type in the corners, on a little shade, so the road stays in view; the two moving pictures (course map, dash) are canvases, the rest is text written only when it changes.
 // Ids used: hud, pos, of, gap, goal, lap, time, best, map, revs, nitro, bend, msg, feed, pop, tow. (#hint belongs to menu.js.)
-const INK = '#15171b', PAPER = '#f4ead6', HOT = '#ff6a2b', RED = '#e8321e';
+const INK = '#15171b', PAPER = '#f4ead6', HOT = '#ff6a2b', RED = '#e8321e', GREEN = '#7ddc6b';
 const clock = t => `${t / 60 | 0}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 export function makeHud({ $, coarse }) {
   const el = {}, was = {}; for (const k of ['pos', 'of', 'gap', 'goal', 'lap', 'time', 'best', 'map', 'revs', 'nitro', 'bend', 'msg', 'feed', 'pop', 'tow']) el[k] = $(k);
@@ -24,7 +24,7 @@ export function makeHud({ $, coarse }) {
     const dot = (o, col, r) => { const p = course.f(Math.min(o.s, path.finish)); g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); g.stroke(); }; for (const o of others) if (!o.out) dot(o, '#fff', 4.6); dot(me, HOT, 7);
   }
 
-  // dash: revs climb to the right, gear and speed under them, the nitro bottle below
+  // dash: revs climb to the right, gear and speed under them, the nitro bottle below. An electric car shows the power it draws, and in green what it takes back.
   const W = 352, H = 148, N = 30, bar = (g, i) => { const x = 30 + i * 10.2, h = 9 + 25 * (i / N) ** 1.7; g.beginPath(); g.moveTo(x, 46); g.lineTo(x + 7.4, 46); g.lineTo(x + 7.4 + h * .22, 46 - h); g.lineTo(x + h * .22, 46 - h); g.fill(); };
   // The bottle lies on its side and fills from the bottom to the neck. What has just come in is white, what was just burnt is red, so a glance tells which way it goes.
   const X = 30, Y = 6, L = 294, T = 40, still = matchMedia('(prefers-reduced-motion:reduce)').matches, glass = new Path2D(`M${X + 12} ${Y}H${X + L - 62}C${X + L - 40} ${Y} ${X + L - 38} ${Y + 11} ${X + L - 24} ${Y + 11}H${X + L - 12}V${Y + T - 11}H${X + L - 24}C${X + L - 38} ${Y + T - 11} ${X + L - 40} ${Y + T} ${X + L - 62} ${Y + T}H${X + 12}Q${X} ${Y + T} ${X} ${Y + T - 12}V${Y + 12}Q${X} ${Y} ${X + 12} ${Y}Z`), valve = new Path2D(`M${X + L - 9} ${Y + 7}h9v${T - 14}h-9z`);
@@ -42,13 +42,13 @@ export function makeHud({ $, coarse }) {
     }
     g.fillStyle = 'rgba(8,9,11,.5)'; for (const q of [.25, .5, .75]) g.fillRect(end(q) - 1, Y, 2, T); g.restore();
     g.lineWidth = full ? 3.5 : 2; g.strokeStyle = lit ? '#cfe9ff' : full ? `rgba(255,255,255,${(.75 + .25 * Math.sin(t * 6)).toFixed(2)})` : 'rgba(244,234,214,.75)'; g.stroke(glass); g.fillStyle = lit ? '#cfe9ff' : PAPER; g.fill(valve);
-    words ||= ['NITRO', 'NITRO FULL'].map(w => { const c = paper(Math.ceil(160 * px), Math.ceil(T * px)), q = c.getContext('2d'); q.scale(px, px); q.font = 'italic 900 23px "Avenir Next Condensed"'; q.textBaseline = 'middle'; q.lineWidth = 4; q.lineJoin = 'round'; q.strokeStyle = 'rgba(8,9,11,.75)'; q.strokeText(w, 4, T / 2 + 2); q.fillStyle = '#fff'; q.fillText(w, 4, T / 2 + 2); return c; }); g.drawImage(words[+full], X + 10, Y, 160, T);
+    if (words?.ev !== !!s.ev) { words = null; } words ||= Object.assign((s.ev ? ['BOOST', 'BOOST FULL'] : ['NITRO', 'NITRO FULL']).map(w => { const c = paper(Math.ceil(160 * px), Math.ceil(T * px)), q = c.getContext('2d'); q.scale(px, px); q.font = 'italic 900 23px "Avenir Next Condensed"'; q.textBaseline = 'middle'; q.lineWidth = 4; q.lineJoin = 'round'; q.strokeStyle = 'rgba(8,9,11,.75)'; q.strokeText(w, 4, T / 2 + 2); q.fillStyle = '#fff'; q.fillText(w, 4, T / 2 + 2); return c; }), { ev: !!s.ev }); g.drawImage(words[+full], X + 10, Y, 160, T);
   }
   function dash(s) {
-    bottle(s); const lit = Math.round(Math.min(1, Math.max(0, s.rpm)) * N), hot = s.rpm > .9, now = s.inside ? '' : [lit, hot, s.shift, s.gear, s.manual, s.speed, s.unit].join(); if (now === shown && face) return; shown = now;
+    bottle(s); const back = s.gain > .02, lit = Math.round(Math.min(1, Math.max(0, back ? s.gain * .5 : s.rpm)) * N), hot = !s.ev && s.rpm > .9, now = s.inside ? '' : [lit, hot, back, s.ev, s.shift, s.gear, s.manual, s.speed, s.unit].join(); if (now === shown && face) return; shown = now;
     const g = pen.revs && face ? pen.revs : size('revs', W, H);
     if (!face) { face = paper(el.revs.width, el.revs.height); const q = face.getContext('2d'); q.scale(px, px); for (let i = 0; i < N; i++) { q.fillStyle = i > N * .88 ? 'rgba(232,50,30,.55)' : 'rgba(244,234,214,.2)'; bar(q, i); } }
-    g.clearRect(0, 0, W, H); if (s.inside) return; g.drawImage(face, 0, 0, W, H); for (let i = 0; i < lit; i++) { g.fillStyle = hot || i > N * .88 ? RED : PAPER; bar(g, i); }
+    g.clearRect(0, 0, W, H); if (s.inside) return; g.drawImage(face, 0, 0, W, H); for (let i = 0; i < lit; i++) { g.fillStyle = back ? GREEN : hot || i > N * .88 ? RED : PAPER; bar(g, i); }
     g.fillStyle = s.shift ? HOT : PAPER; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '700 74px "DIN Condensed"'; g.fillText(s.gear, 32, 133); if (s.manual) { g.font = '700 15px "DIN Condensed"'; g.fillText('MANUAL', 66, 133); }
     g.fillStyle = '#fff'; g.textAlign = 'right'; g.font = 'italic 900 98px "Avenir Next Condensed"'; g.fillText(s.speed, 272, 133); g.textAlign = 'left'; g.fillStyle = PAPER; g.font = '700 24px "DIN Condensed"'; g.fillText(s.unit, 285, 133);
   }

@@ -31,12 +31,12 @@ function study(p, r, sk) {
   return { d, phi, k, v, side };
 }
 // The nearest honest car to a rating: stock cars below it, brought up with parts.
-function carTo(spec, want) { const id = spec.id, up = {}, names = Object.keys(K.PARTS), n = clamp(Math.round((want - K.rating(id)) * 9), 0, names.length * K.MAXUP); for (let i = 0; i < n; i++) up[names[i % 4]] = (up[names[i % 4]] || 0) + 1; return up; }
+function carTo(spec, want) { const id = spec.id, up = {}, names = Object.keys(K.PARTS); for (let i = 0; i < names.length * K.MAXUP && (want - K.rating(id, up)) * 9 >= .5; i++) up[names[i % 4]] = (up[names[i % 4]] || 0) + 1; return up; }
 // ctx: { car: index of the player's car, up: its upgrades, wet: grip of the road 0..1, paint, path, seed: same field every time (optional), raw: 1 without steering help }. Returns cars ready to be placed on the grid.
 export function field(rule, ctx) {
   const rand = rng(ctx.seed ?? Math.random() * 1e9 | 0), mine = K.rating(CARS[ctx.car].id, ctx.up), quick = rule.need === undefined, want = quick ? mine : rule.need + clamp(mine - rule.need, 0, 2) * .35; // turn up overdressed and the field answers with a third of it
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }, form = shuffle(Array.from({ length: rule.n }, (_, i) => i)); // who is quick today
-  const cars = CARS.filter(c => !c.mine && K.rating(c.id) <= want + .5 && K.rating(c.id) + 20 / 9 >= want - .3), turn = rule.id ? parseInt(rule.id) * 5 : rule.st || 0; // each chapter and each road has its regulars; every round of a cup the same ones
+  const cars = CARS.filter(c => !c.mine && K.rating(c.id) <= want + .5 && K.best(c.id) >= want - .3), turn = rule.id ? parseInt(rule.id) * 5 : rule.st || 0; // each chapter and each road has its regulars; every round of a cup the same ones
   return Array.from({ length: rule.n }, (_, i) => {
     const me = (i + turn) % WHO.length, cast = rule.boss ? { ...WHO[BOSS[rule.boss] ?? 0], name: rule.boss, habit: undefined } : WHO[me], color = COLORS[me] === ctx.paint ? COLORS[9] : COLORS[me], sp = rule.car ? CARS[K.carById(rule.car)] : cars[(i + turn) % cars.length] || CARS[ctx.car], up = carTo(sp, want), r = newCar(K.tuned(sp, up, ctx.wet), START + 9 * (i + 1), i % 2 ? LANE[0] : -LANE[0]);
     Object.assign(r, cast, { color: rule.car ? 0x17181c : color, up, rank: form[i], aim: r.d, help: !ctx.raw, rand: rng(rand() * 1e9 | 0), hold: 0, burn: 0, tow: 0, err: 0, cool: 0, cover: 0, free: 0, jam: 0, back: 0, think: rand() * .2, tank: .5, mix: { x: 0, v: 0 }, lat: { x: r.d, v: 0 }, seen: new Map() });
@@ -88,7 +88,7 @@ export function driveRival(r, w, dt) {
   // nitro: after a bend, with road ahead to use it on
   const last = prog > .88, on = r.nx, free = Math.min(vt, slow) - v, room = free > (on ? 1 : 5) && at(ln.v, r.s + v * (on ? 1 : 2)) > v + (on ? 1 : 5) && Math.abs(bend) < (on ? .007 : .0045) && v > 18, foe = r.near?.some(q => !q[0].dir && Math.abs(q[1]) < 30);
   const from = last ? .08 : r.nos > .9 && prog < .68 ? .97 : r.nos - (foe ? .12 : 0) + (1 - clamp(r.sk, 0, 1)) * .25, go = r.nx = racing && room && r.tank > (on ? .01 : from) && !r.crash && !r.done && time > 4;
-  if (go && !on && time - (r.lit ?? -99) > (Math.abs(to) < 35 ? 22 : 60)) { r.lit = time; say(last ? `${r.name} goes for it` : `${r.name} is on the nitro`); } r.burn = go ? Math.min(1, r.burn + dt * 6) : Math.max(0, r.burn - dt * 4); r.tank = clamp(r.tank + (go ? -.24 / (1 + (r.spec.nitro || 0) * .15) : .018 + r.tow * .05) * dt, 0, 1); r.boost = 1 + r.burn * (.95 + (r.spec.nitro || 0) * .1) + r.tow * .2 + (r.launch > 0 && time > r.off ? .5 : 0);
+  if (go && !on && time - (r.lit ?? -99) > (Math.abs(to) < 35 ? 22 : 60)) { r.lit = time; say(last ? `${r.name} goes for it` : `${r.name} is on the ${r.spec.ev ? 'overboost' : 'nitro'}`); } r.burn = go ? Math.min(1, r.burn + dt * 6) : Math.max(0, r.burn - dt * 4); r.tank = clamp(r.tank + (go ? -.24 / (1 + (r.spec.nitro || 0) * .15) : (.018 + r.tow * .05 + (r.charge || 0))) * dt, 0, 1); r.boost = 1 + r.burn * (.95 + (r.spec.nitro || 0) * .1) + r.tow * .2 + (r.launch > 0 && time > r.off ? .5 : 0);
   if (r.done) { vt = r.s > path.length - 120 - r.rank * 9 ? 0 : Math.min(vt, 30); } else if (time < r.off) vt = 0; else r.off = -1; /* a hunt runs the clock twice: they leave once */
   // nose to nose with something that will not move: back up, then go round
   r.jam = r.v < 3 && slow < 6 && time > 5 && !r.crash && !r.done ? r.jam + dt : 0; if (r.jam > .7) r.back = 1.7; if ((r.back -= dt) > 0) { slow = -9; r.jam = 0; }

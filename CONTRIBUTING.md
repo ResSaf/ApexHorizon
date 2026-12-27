@@ -68,6 +68,7 @@ Your work stays yours. By sending it, you agree to share it under the [project's
 | `src/view.js` | Keeps the picture lying down, and knows its size and where a finger is in it |
 | `src/assets.js` | Fetches models and pictures, on the web only when a road needs them |
 | `tools/web.js` | Builds the browser version in `dist-web`: `node tools/web.js` |
+| `tools/car.mjs` | Turns a car from Avanti! into a model for this game: the two electric cars |
 | `tools/views.mjs` | Takes the photographs of the roads that the menu shows, in `models/views`. Run it again when a road has changed |
 | `tools/phone.py` | Makes the pictures for phones in `models/phone`. Run it again when a picture has changed |
 | `src/menu.js`, `src/hud.js` | Menus and the race display |

@@ -12,7 +12,7 @@ export function menus(G) {
   const medal = m => `<i class="md" role="img" aria-label="${WORD[m]}">${[1, 2, 3].map(i => `<s${i <= m ? ' class="f"' : ''}></s>`).join('')}</i>`, leg = (...a) => `<div class="leg">${a.map(([k, p, t]) => `<span>${kb(usePad ? named(p, by) : k)}${t}</span>`).join('')}</div>`;
   const speed = v => n(v * (set.kmh ? 3.6 : 2.237)) + (set.kmh ? ' km/h' : ' mph'), dist = m => (m / (set.kmh ? 1000 : 1609)).toFixed(1) + (set.kmh ? ' km' : ' mi'), weather = (st, m) => { const a = G.moods(st) || []; return (a[m] || a[0])?.name || 'Clear'; };
   const HALF = (STAGES.length - 24) / 2, ring = i => i >= 24, base = i => ring(i) ? 24 + (i - 24) % HALF : i % 12, flip = i => ring(i) ? 24 + (i - 24 + HALF) % (2 * HALF) : (i + 12) % 24, way = i => i !== base(i), ROADS = [...Array(12).keys(), ...Array(HALF).keys()].map((v, i) => i < 12 ? v : 24 + v), road = () => want ?? G.stage;
-  const free = q => C.own.includes(CARS[q].id) || ['halcyon', 'solenne', 'ibex'].includes(CARS[q].id); // quick races lend you the first three cars
+  const free = q => C.own.includes(CARS[q].id) || ['halcyon', 'solenne', 'ibex', 'petrel'].includes(CARS[q].id); // quick races lend you the first three cars, and the small electric one to find out what that is like
   const best = () => [...C.own].sort((x, y) => K.rating(y, C.up[y]) - K.rating(x, C.up[x]))[0], score = v => (v * 10 + 10).toFixed(0);
 
   // ---- course drawings: the road as laid out, start to finish left to right, and how high it climbs. Built once per road. ----
@@ -26,7 +26,7 @@ export function menus(G) {
   const length = i => { const c = course(i); return c.laps ? `${c.laps} laps of ${dist(c.m)}` : dist(c.m); }, where = i => nice(STAGES[i].name) + (way(i) ? ', reversed' : '');
 
   // ---- pieces ----
-  const vals = (i, up) => { const c = K.tuned(CARS[i], up); return [(c.vmax - 60) / 55, (c.accel - 6) / 9, (c.grip - 14) / 10, (c.brake - 13) / 13].map(v => Math.max(4, Math.min(1, v) * 100) + '%'); };
+  const vals = (i, up) => { const c = K.tuned(CARS[i], up), pull = c.ev ? CARS[i].accel + (c.accel - CARS[i].accel) * .6 : c.accel; /* an electric car has its best pull only up to town speed: this is what it is worth against gears */ return [(c.vmax - 60) / 55, (pull - 6) / 9, (c.grip - 14) / 10, (c.brake - 13) / 13].map(v => Math.max(4, Math.min(1, v) * 100) + '%'); };
   const stats = (i, up) => vals(i, up).map((v, k) => `<div class="st"><span>${['Top speed', 'Acceleration', 'Grip', 'Brakes'][k]}</span><i style="--v:${v}"></i></div>`).join('');
   const goal = (ev, m) => { const v = K.targets(ev)[m - 1]; return { trial: () => G.fmt(v), style: () => n(v) + ' points', speed: () => speed(v) + ' in total' }[ev.type]?.() || (ev.type === 'duel' ? 'Win' : m === 3 ? 'Win' : `${['3rd', '2nd'][m - 1]} place`); }, tiers = ev => ev.type === 'duel' ? [3] : [3, 2, 1];
   const goals = ev => `<div class="tiers">${tiers(ev).map(m => `<div class="${(C.medals[ev.id] || 0) >= m ? 'won' : ''}">${medal(m)}<b>${goal(ev, m)}</b></div>`).join('')}</div>`, left = ev => C.cup?.id === ev.id ? C.cup : null, at0 = ev => ev.rounds?.[left(ev)?.round || 0]?.[0] ?? ev.st; // the road driven next in it
@@ -64,7 +64,7 @@ export function menus(G) {
       const c = CARS[G.car], id = c.id, own = C.own.includes(id), up = C.up[id] || {}, short = K.PRICE[id] - C.cash;
       return `<section class="slab cars">${head('Garage', cash())}<h4 class="r">Rating</h4><nav class="list">${CARS.map((q, i) => b('pick:' + i, `<span>${q.name}<small>${C.own.includes(q.id) ? 'Yours' : n(K.PRICE[q.id]) + ' CR'}</small></span><em>${score(K.rating(q.id, C.up[q.id]))}</em>`, i === G.car ? 'on' : '')).join('')}</nav></section>
       <section class="slab spec"><header><h3>${c.name}</h3></header><div class="in1"><p>${c.tag}</p>${stats(G.car, up)}</div><div class="sw">${G.COLORS.map((q, i) => `<button data-a="paint:${q}" aria-label="${['Red', 'Yellow', 'Blue', 'Green', 'White', 'Black', 'Purple'][i] || hex(q)} paint" class="${q === G.paint ? 'on' : ''}" style="--c:${hex(q)}"></button>`).join('')}</div><nav>${b('finish', `<span>Paint finish</span><em>${nice(G.store.finish || 'gloss')}</em>`)}
-      ${own ? Object.entries(K.PARTS).map(([k, [name, what]]) => { const l = up[k] || 0, p = K.upCost(id, l), full = l >= K.MAXUP; return b('up:' + k, `<span>${name}<small>${what}</small></span><span class="pip" role="img" aria-label="Level ${l} of ${K.MAXUP}">${Array.from({ length: K.MAXUP }, (_, i) => `<u${i < l ? ' class="f"' : ''}></u>`).join('')}</span><em>${full ? 'Full' : n(p)}</em>`, 'up' + (!full && C.cash >= p ? '' : ' no')); }).join('') : ''}</nav></section>`
+      ${own ? K.parts(id, up).map(([k, name, what]) => { const l = up[k] || 0, p = K.upCost(id, l), full = l >= K.MAXUP; return b('up:' + k, `<span>${name}<small>${what}</small></span><span class="pip" role="img" aria-label="Level ${l} of ${K.MAXUP}">${Array.from({ length: K.MAXUP }, (_, i) => `<u${i < l ? ' class="f"' : ''}></u>`).join('')}</span><em>${full ? 'Full' : n(p)}</em>`, 'up' + (!full && C.cash >= p ? '' : ' no')); }).join('') : ''}</nav></section>`
         + foot(leg(['↑ ↓', 'Stick', 'Choose'], ['Drag', 'Drag', 'Turn the car']), own ? '' : short > 0 ? `<div class="note">${n(short)} CR short</div>` : b('buy', `Buy, ${n(K.PRICE[id])} CR`, 'go'));
     },
     quick() {
